@@ -1,4 +1,4 @@
-import './bootstap.js'; // sets up axios (window.axios) with CSRF handling
+import './bootstap.js';
 import './echo.js';
 import { createApp } from 'vue';
 import App from './App.vue';
