@@ -1,11 +1,3 @@
-<script setup>
-defineProps({ contacts: Array, activeId: Number, online: Set });
-defineEmits(['select', 'find']);
-
-const time = (iso) =>
-  iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
-</script>
-
 <template>
   <ul class="contacts">
     <li v-if="!contacts.length" class="empty">
@@ -30,3 +22,16 @@ const time = (iso) =>
     </li>
   </ul>
 </template>
+
+<script>
+export default {
+  props: { contacts: Array, activeId: Number, online: Set },
+  emits: ['select', 'find'],
+
+  methods: {
+    time(iso) {
+      return iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+    },
+  },
+};
+</script>

@@ -166,3 +166,11 @@ button.link { background: none; border: 0; color: var(--accent); font-weight: 60
 .bubble .att-video video { display: block; width: 320px; max-width: 100%; max-height: 300px; border-radius: 10px; background: #000; }
 .bubble .att-video .dl { display: block; margin: 0.3rem 0.4rem 0; font-size: 0.75rem; color: inherit; opacity: 0.8; }
 .bubble .att-video + p { margin-top: 0.4rem; }
+
+/* Delete controls */
+.bubble { position: relative; }
+.bubble .del { position: absolute; top: 50%; right: calc(100% + 6px); transform: translateY(-50%); display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 50%; background: #fff; color: var(--alert); box-shadow: 0 1px 4px rgba(20, 34, 43, 0.25); opacity: 0; transition: opacity 0.12s; }
+.bubble:hover .del, .bubble .del:focus-visible { opacity: 1; }
+@media (hover: none) { .bubble .del { opacity: 0.8; } }
+.pane > header .danger { margin-left: auto; flex: none; background: none; border: 1px solid var(--line); color: var(--alert); padding: 0.35rem 0.7rem; border-radius: 8px; font-size: 0.85rem; font-weight: 600; }
+.pane > header .danger:hover { background: #fbeae6; }

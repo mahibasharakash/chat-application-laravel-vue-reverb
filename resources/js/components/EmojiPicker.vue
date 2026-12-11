@@ -1,11 +1,3 @@
-<script setup>
-import { ref } from 'vue';
-import { categories } from '../emojis';
-
-const emit = defineEmits(['pick']);
-const active = ref(0);
-</script>
-
 <template>
   <div class="emoji-panel" role="dialog" aria-label="Emoji picker">
     <div class="emoji-tabs">
@@ -20,7 +12,22 @@ const active = ref(0);
       >{{ c.icon }}</button>
     </div>
     <div class="emoji-grid">
-      <button v-for="e in categories[active].items" :key="e" type="button" @click="emit('pick', e)">{{ e }}</button>
+      <button v-for="e in categories[active].items" :key="e" type="button" @click="$emit('pick', e)">{{ e }}</button>
     </div>
   </div>
 </template>
+
+<script>
+import { categories } from '../emojis';
+
+export default {
+  emits: ['pick'],
+
+  data() {
+    return {
+      categories,
+      active: 0,
+    };
+  },
+};
+</script>

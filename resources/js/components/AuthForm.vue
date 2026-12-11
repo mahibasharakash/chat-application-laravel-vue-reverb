@@ -1,24 +1,3 @@
-<script setup>
-import { reactive, ref } from 'vue';
-
-const mode = ref('login');
-const form = reactive({ name: '', email: '', password: '' });
-const errors = ref({});
-const busy = ref(false);
-
-async function submit() {
-  busy.value = true;
-  errors.value = {};
-  try {
-    await window.axios.post(`/auth/${mode.value}`, form);
-    window.location.reload(); // reload so the session, CSRF token and websocket start fresh
-  } catch (e) {
-    errors.value = e.response?.data?.errors ?? { email: ['Something went wrong. Try again.'] };
-    busy.value = false;
-  }
-}
-</script>
-
 <template>
   <main class="auth">
     <form class="auth-card" @submit.prevent="submit">
@@ -48,10 +27,42 @@ async function submit() {
 
       <p class="switch">
         {{ mode === 'login' ? 'New here?' : 'Already registered?' }}
-        <button type="button" class="link" @click="mode = mode === 'login' ? 'register' : 'login'">
+        <button type="button" class="link" @click="toggleMode">
           {{ mode === 'login' ? 'Create an account' : 'Log in' }}
         </button>
       </p>
     </form>
   </main>
 </template>
+
+<script>
+export default {
+  data() {
+    return {
+      mode: 'login',
+      form: { name: '', email: '', password: '' },
+      errors: {},
+      busy: false,
+    };
+  },
+
+  methods: {
+    toggleMode() {
+      this.mode = this.mode === 'login' ? 'register' : 'login';
+      this.errors = {};
+    },
+
+    async submit() {
+      this.busy = true;
+      this.errors = {};
+      try {
+        await window.axios.post(`/auth/${this.mode}`, this.form);
+        window.location.reload(); // reload so the session, CSRF token and websocket start fresh
+      } catch (e) {
+        this.errors = e.response?.data?.errors ?? { email: ['Something went wrong. Try again.'] };
+        this.busy = false;
+      }
+    },
+  },
+};
+</script>

@@ -2,11 +2,19 @@
 
 namespace App\Models\Concerns;
 
+use App\Support\Attachments;
+
 /** Adds an "attachment" field (name, mime, size, url, is_image) to a message model. */
 trait HasAttachment
 {
     /** The using model returns the authorized URL that serves its file. */
     abstract protected function attachmentUrl(): string;
+
+    /** Whenever a message is deleted through Eloquent, its file is deleted from disk too. */
+    protected static function bootHasAttachment(): void
+    {
+        static::deleted(fn ($model) => Attachments::delete($model->attachment_path));
+    }
 
     public function initializeHasAttachment(): void
     {

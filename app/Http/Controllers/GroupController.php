@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Events\GroupCreated;
+use App\Events\GroupDeleted;
+use App\Events\GroupMessageDeleted;
 use App\Events\GroupMessageSent;
 use App\Models\Friendship;
 use App\Models\Group;
@@ -88,7 +90,7 @@ class GroupController extends Controller
             'group_id' => $group->id,
             'sender_id' => $me,
             'body' => trim($data['body'] ?? ''),
-        ] + Attachments::store($request->file('file'), 'chat/groups'))->load('sender:id,name');
+        ] + Attachments::store($request->file('file'), 'chat/groups/' . $group->id))->load('sender:id,name');
 
         broadcast(new GroupMessageSent($message))->toOthers();
 
@@ -100,6 +102,55 @@ class GroupController extends Controller
         $me = $request->user()->id;
         $this->ensureMember($group, $me);
         $this->markRead($group, $me);
+
+        return response()->noContent();
+    }
+
+    /** Only the creator can delete a group; every message and file in it is removed. */
+    public function destroy(Request $request, Group $group)
+    {
+        $me = (int) $request->user()->id;
+        abort_unless((int) $group->created_by === $me, 403, 'Only the creator can delete this group.');
+
+        $groupId = (int) $group->id;
+
+        $otherMembers = DB::table('group_user')->where('group_id', $groupId)->pluck('user_id')
+            ->map(fn ($id) => (int) $id)
+            ->reject(fn ($id) => $id === $me)
+            ->values()->all();
+
+        $paths = GroupMessage::where('group_id', $groupId)->whereNotNull('attachment_path')->pluck('attachment_path');
+
+        DB::transaction(function () use ($group, $groupId) {
+            GroupMessage::where('group_id', $groupId)->delete(); // bulk delete: files are removed below
+            DB::table('group_user')->where('group_id', $groupId)->delete();
+            $group->delete();
+        });
+
+        // The records are gone; now remove every file that was shared in the group.
+        $paths->each(fn ($path) => Attachments::delete($path));
+        Attachments::deleteDirectory("chat/groups/{$groupId}");
+
+        if ($otherMembers) {
+            broadcast(new GroupDeleted($groupId, $otherMembers));
+        }
+
+        return response()->noContent();
+    }
+
+    /** A member can delete only their own group messages; any attached file is deleted from storage. */
+    public function destroyMessage(Request $request, GroupMessage $groupMessage)
+    {
+        $me = (int) $request->user()->id;
+        $this->ensureMember(Group::findOrFail($groupMessage->group_id), $me);
+        abort_unless((int) $groupMessage->sender_id === $me, 403, 'You can only delete your own messages.');
+
+        $messageId = (int) $groupMessage->id;
+        $groupId = (int) $groupMessage->group_id;
+
+        $groupMessage->delete(); // the model event removes the file
+
+        broadcast(new GroupMessageDeleted($messageId, $groupId))->toOthers();
 
         return response()->noContent();
     }
@@ -143,6 +194,7 @@ class GroupController extends Controller
         return [
             'id' => $group->id,
             'name' => $group->name,
+            'created_by' => (int) $group->created_by,
             'members' => $group->members->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->values(),
             'unread' => $unread,
             'last_message' => $last ? $last->sender_name . ': ' . $last->preview() : null,

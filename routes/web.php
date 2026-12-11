@@ -23,6 +23,7 @@ Route::middleware('auth')->prefix('api')->group(function () {
     Route::post('/messages/{user}', [ChatController::class, 'send']);
     Route::post('/messages/{user}/read', [ChatController::class, 'markRead']);
     Route::get('/messages/{message}/file', [ChatController::class, 'file']);
+    Route::delete('/messages/{message}', [ChatController::class, 'destroyMessage']);
 
     // Group chat
     Route::get('/groups', [GroupController::class, 'index']);
@@ -31,6 +32,8 @@ Route::middleware('auth')->prefix('api')->group(function () {
     Route::post('/groups/{group}/messages', [GroupController::class, 'send']);
     Route::post('/groups/{group}/read', [GroupController::class, 'read']);
     Route::get('/group-messages/{groupMessage}/file', [GroupController::class, 'file']);
+    Route::delete('/group-messages/{groupMessage}', [GroupController::class, 'destroyMessage']);
+    Route::delete('/groups/{group}', [GroupController::class, 'destroy']);
 });
 
 // The Vue app is served for every other URL.

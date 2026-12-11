@@ -54,6 +54,33 @@ class Attachments
         ];
     }
 
+    /** Removes a stored file from every disk it could be on (private "local" and "public"). */
+    public static function delete(?string $path): void
+    {
+        if (! $path) {
+            return;
+        }
+
+        foreach (['local', 'public'] as $disk) {
+            try {
+                Storage::disk($disk)->delete($path);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+    }
+
+    public static function deleteDirectory(string $directory): void
+    {
+        foreach (['local', 'public'] as $disk) {
+            try {
+                Storage::disk($disk)->deleteDirectory($directory);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+    }
+
     public static function respond(string $path, string $name, ?string $mime)
     {
         $disk = Storage::disk('local');

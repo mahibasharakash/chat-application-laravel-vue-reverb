@@ -1,22 +1,3 @@
-<script setup>
-import { ref, computed } from 'vue';
-
-defineProps({ contacts: Array });
-const emit = defineEmits(['create', 'close']);
-
-const name = ref('');
-const selected = ref([]);
-const busy = ref(false);
-
-const valid = computed(() => name.value.trim() && selected.value.length);
-
-function submit() {
-  if (!valid.value || busy.value) return;
-  busy.value = true;
-  emit('create', { name: name.value.trim(), members: selected.value });
-}
-</script>
-
 <template>
   <div class="overlay" @click.self="$emit('close')" @keydown.esc="$emit('close')">
     <form class="modal" role="dialog" aria-label="New group" @submit.prevent="submit">
@@ -29,7 +10,7 @@ function submit() {
 
       <fieldset>
         <legend>Add people</legend>
-        <p v-if="!contacts.length" class="hint">No other users yet. Register another account first.</p>
+        <p v-if="!contacts.length" class="hint">You need friends first. Add some in the People tab.</p>
         <label v-for="c in contacts" :key="c.id" class="pick">
           <input v-model="selected" type="checkbox" :value="c.id" />
           <span class="avatar small">{{ c.name.charAt(0).toUpperCase() }}</span>
@@ -44,3 +25,32 @@ function submit() {
     </form>
   </div>
 </template>
+
+<script>
+export default {
+  props: { contacts: Array },
+  emits: ['create', 'close'],
+
+  data() {
+    return {
+      name: '',
+      selected: [],
+      busy: false,
+    };
+  },
+
+  methods: {
+    submit() {
+      if (!this.valid || this.busy) return;
+      this.busy = true;
+      this.$emit('create', { name: this.name.trim(), members: this.selected });
+    },
+  },
+
+  computed: {
+    valid() {
+      return !!this.name.trim() && this.selected.length > 0;
+    },
+  },
+};
+</script>

@@ -1,11 +1,3 @@
-<script setup>
-defineProps({ groups: Array, activeId: Number });
-defineEmits(['select', 'new']);
-
-const time = (iso) =>
-  iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
-</script>
-
 <template>
   <div class="group-list">
     <button class="primary new-group" @click="$emit('new')">New group</button>
@@ -30,3 +22,16 @@ const time = (iso) =>
     </ul>
   </div>
 </template>
+
+<script>
+export default {
+  props: { groups: Array, activeId: Number },
+  emits: ['select', 'new'],
+
+  methods: {
+    time(iso) {
+      return iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+    },
+  },
+};
+</script>

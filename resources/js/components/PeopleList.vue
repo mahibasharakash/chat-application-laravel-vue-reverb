@@ -1,37 +1,3 @@
-<script setup>
-import { ref, computed } from 'vue';
-
-const props = defineProps({ people: Array });
-const emit = defineEmits(['add', 'accept', 'remove', 'message']);
-
-const query = ref('');
-const busyId = ref(null);
-
-const matches = computed(() => {
-  const q = query.value.trim().toLowerCase();
-  return props.people.filter((p) => !q || p.name.toLowerCase().includes(q));
-});
-
-const received = computed(() => matches.value.filter((p) => p.status === 'received'));
-const discover = computed(() => matches.value.filter((p) => p.status === 'none' || p.status === 'sent'));
-const friends = computed(() => matches.value.filter((p) => p.status === 'friends'));
-
-async function act(event, person, ...extra) {
-  busyId.value = person.id;
-  try {
-    emit(event, person, ...extra);
-  } finally {
-    setTimeout(() => (busyId.value = null), 400);
-  }
-}
-
-function unfriend(p) {
-  if (confirm(`Remove ${p.name} from your friends? You won't be able to message each other.`)) {
-    act('remove', p);
-  }
-}
-</script>
-
 <template>
   <div class="people">
     <input v-model="query" class="search" type="search" placeholder="Search people" aria-label="Search people" />
@@ -83,3 +49,47 @@ function unfriend(p) {
     </div>
   </div>
 </template>
+
+<script>
+export default {
+  props: { people: Array },
+  emits: ['add', 'accept', 'remove', 'message'],
+
+  data() {
+    return {
+      query: '',
+      busyId: null,
+    };
+  },
+
+  methods: {
+    act(event, person) {
+      this.busyId = person.id;
+      this.$emit(event, person);
+      setTimeout(() => (this.busyId = null), 400);
+    },
+
+    unfriend(person) {
+      if (window.confirm(`Remove ${person.name} from your friends? You won't be able to message each other.`)) {
+        this.act('remove', person);
+      }
+    },
+  },
+
+  computed: {
+    matches() {
+      const q = this.query.trim().toLowerCase();
+      return this.people.filter((p) => !q || p.name.toLowerCase().includes(q));
+    },
+    received() {
+      return this.matches.filter((p) => p.status === 'received');
+    },
+    discover() {
+      return this.matches.filter((p) => p.status === 'none' || p.status === 'sent');
+    },
+    friends() {
+      return this.matches.filter((p) => p.status === 'friends');
+    },
+  },
+};
+</script>

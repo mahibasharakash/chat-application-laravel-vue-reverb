@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Events\MessageDeleted;
 use App\Events\MessageSent;
 use App\Models\Friendship;
 use App\Models\Message;
@@ -86,6 +87,22 @@ class ChatController extends Controller
             ->where('receiver_id', $me)
             ->whereNull('read_at')
             ->update(['read_at' => now()]);
+
+        return response()->noContent();
+    }
+
+    /** A user can delete only their own messages; any attached file is deleted from storage. */
+    public function destroyMessage(Request $request, Message $message)
+    {
+        $me = (int) $request->user()->id;
+        abort_unless((int) $message->sender_id === $me, 403, 'You can only delete your own messages.');
+
+        $messageId = (int) $message->id;
+        $receiverId = (int) $message->receiver_id;
+
+        $message->delete(); // the model event removes the file
+
+        broadcast(new MessageDeleted($messageId, $me, $receiverId));
 
         return response()->noContent();
     }

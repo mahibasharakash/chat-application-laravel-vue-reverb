@@ -1,145 +1,3 @@
-<script setup>
-import { ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
-import EmojiPicker from './EmojiPicker.vue';
-
-const MAX_BYTES = 50 * 1024 * 1024;
-const ACCEPT = 'image/*,video/*,.mp4,.mov,.webm,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip';
-
-// chat: { key, title, subtitle, initial, isGroup } or null when nothing is selected
-// sender: async ({ body, file }) => void   (throws if the message could not be sent)
-const props = defineProps({ me: Object, chat: Object, messages: Array, sender: Function });
-defineEmits(['back']);
-
-const draft = ref('');
-const file = ref(null);
-const previewUrl = ref(null);
-const error = ref('');
-const sending = ref(false);
-const progress = ref(null); // upload percentage while sending
-const showEmoji = ref(false);
-
-const scroller = ref(null);
-const textarea = ref(null);
-const fileInput = ref(null);
-const emojiWrap = ref(null);
-
-/* ---------- Attachments ---------- */
-
-function clearFile() {
-  if (previewUrl.value) URL.revokeObjectURL(previewUrl.value);
-  file.value = null;
-  previewUrl.value = null;
-}
-
-function setFile(f) {
-  error.value = '';
-  if (f.size > MAX_BYTES) {
-    error.value = 'Files can be up to 50 MB.';
-    return;
-  }
-  clearFile();
-  file.value = f;
-  if (f.type.startsWith('image/') || f.type.startsWith('video/')) previewUrl.value = URL.createObjectURL(f);
-}
-
-function onFile(e) {
-  const f = e.target.files?.[0];
-  if (f) setFile(f);
-  e.target.value = ''; // lets the same file be picked again
-}
-
-function onPaste(e) {
-  const f = e.clipboardData?.files?.[0];
-  if (f) {
-    e.preventDefault();
-    setFile(f);
-  }
-}
-
-/* ---------- Emoji ---------- */
-
-function insertEmoji(emoji) {
-  const el = textarea.value;
-  const start = el.selectionStart ?? draft.value.length;
-  const end = el.selectionEnd ?? start;
-  draft.value = draft.value.slice(0, start) + emoji + draft.value.slice(end);
-  nextTick(() => {
-    el.focus();
-    el.selectionStart = el.selectionEnd = start + emoji.length;
-  });
-}
-
-function closeEmojiOnOutsideClick(e) {
-  if (showEmoji.value && !emojiWrap.value?.contains(e.target)) showEmoji.value = false;
-}
-
-onMounted(() => document.addEventListener('click', closeEmojiOnOutsideClick));
-onBeforeUnmount(() => {
-  document.removeEventListener('click', closeEmojiOnOutsideClick);
-  clearFile();
-});
-
-/* ---------- Sending ---------- */
-
-async function submit() {
-  const body = draft.value.trim();
-  if ((!body && !file.value) || sending.value) return;
-
-  sending.value = true;
-  error.value = '';
-  try {
-    await props.sender({ body, file: file.value, onProgress: (p) => (progress.value = p) });
-    draft.value = '';
-    clearFile();
-    showEmoji.value = false;
-  } catch (e) {
-    const data = e.response?.data;
-    error.value =
-      e.response?.status === 413
-        ? 'That file is too large for the server.'
-        : data?.errors?.file?.[0] ?? data?.errors?.body?.[0] ?? data?.message ?? 'Could not send. Try again.';
-  } finally {
-    sending.value = false;
-    progress.value = null;
-  }
-}
-
-function onKey(e) {
-  if (e.key === 'Enter' && !e.shiftKey) {
-    e.preventDefault();
-    submit();
-  }
-}
-
-/* ---------- Display helpers ---------- */
-
-const time = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-
-const fmtSize = (n) =>
-  n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`;
-
-const extOf = (name = '') => (name.includes('.') ? name.split('.').pop().slice(0, 4).toUpperCase() : 'FILE');
-
-const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}]*|\s)+$/u;
-const isEmojiOnly = (m) => !m.attachment && !!m.body && Array.from(m.body).length <= 12 && EMOJI_ONLY.test(m.body);
-
-async function scrollDown() {
-  await nextTick();
-  if (scroller.value) scroller.value.scrollTop = scroller.value.scrollHeight;
-}
-
-watch(() => [props.messages.length, props.chat?.key], scrollDown, { flush: 'post' });
-
-watch(
-  () => props.chat?.key,
-  () => {
-    clearFile(); // never carry an attachment over into a different conversation
-    error.value = '';
-    showEmoji.value = false;
-  }
-);
-</script>
-
 <template>
   <section class="pane">
     <div v-if="!chat" class="placeholder">Pick a person or a group to start chatting.</div>
@@ -152,6 +10,9 @@ watch(
           <strong>{{ chat.title }}</strong>
           <small>{{ chat.subtitle }}</small>
         </div>
+        <button v-if="chat.canDelete" type="button" class="danger" @click="$emit('delete-chat')">
+          Delete group
+        </button>
       </header>
 
       <div ref="scroller" class="thread">
@@ -166,6 +27,22 @@ watch(
             { 'has-media': m.attachment?.is_image || m.attachment?.is_video, 'emoji-only': isEmojiOnly(m) },
           ]"
         >
+          <button
+            v-if="m.sender_id === me.id"
+            type="button"
+            class="del"
+            title="Delete message"
+            aria-label="Delete message"
+            @click="$emit('delete-message', m)"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="3 6 5 6 21 6" />
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+              <path d="M10 11v6M14 11v6" />
+              <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+            </svg>
+          </button>
+
           <span v-if="chat.isGroup && m.sender_id !== me.id" class="sender">{{ m.sender_name }}</span>
 
           <a v-if="m.attachment?.is_image" :href="m.attachment.url" target="_blank" rel="noopener" class="att-image">
@@ -223,12 +100,12 @@ watch(
             <EmojiPicker v-if="showEmoji" @pick="insertEmoji" @keydown.esc="showEmoji = false" />
           </div>
 
-          <button type="button" class="icon-btn" aria-label="Attach a file or image" @click="fileInput.click()">
+          <button type="button" class="icon-btn" aria-label="Attach a file, image or video" @click="$refs.fileInput.click()">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
             </svg>
           </button>
-          <input ref="fileInput" type="file" hidden :accept="ACCEPT" @change="onFile" />
+          <input ref="fileInput" type="file" hidden :accept="accept" @change="onFile" />
 
           <textarea
             ref="textarea"
@@ -248,3 +125,161 @@ watch(
     </template>
   </section>
 </template>
+
+<script>
+import EmojiPicker from './EmojiPicker.vue';
+
+const MAX_BYTES = 50 * 1024 * 1024;
+const ACCEPT = 'image/*,video/*,.mp4,.mov,.webm,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip';
+const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}]*|\s)+$/u;
+
+export default {
+  // chat: { key, title, subtitle, initial, isGroup, canDelete } or null when nothing is selected
+  // sender: async ({ body, file, onProgress }) => void  (throws if the message could not be sent)
+  props: { me: Object, chat: Object, messages: Array, sender: Function },
+  emits: ['back', 'delete-message', 'delete-chat'],
+
+  data() {
+    return {
+      draft: '',
+      file: null,
+      previewUrl: null,
+      error: '',
+      sending: false,
+      progress: null, // upload percentage while sending
+      showEmoji: false,
+      accept: ACCEPT,
+    };
+  },
+
+  mounted() {
+    document.addEventListener('click', this.closeEmojiOnOutsideClick);
+  },
+
+  beforeUnmount() {
+    document.removeEventListener('click', this.closeEmojiOnOutsideClick);
+    this.clearFile();
+  },
+
+  methods: {
+    /* ---------- Attachments ---------- */
+    clearFile() {
+      if (this.previewUrl) URL.revokeObjectURL(this.previewUrl);
+      this.file = null;
+      this.previewUrl = null;
+    },
+
+    setFile(f) {
+      this.error = '';
+      if (f.size > MAX_BYTES) {
+        this.error = 'Files can be up to 50 MB.';
+        return;
+      }
+      this.clearFile();
+      this.file = f;
+      if (f.type.startsWith('image/') || f.type.startsWith('video/')) {
+        this.previewUrl = URL.createObjectURL(f);
+      }
+    },
+
+    onFile(e) {
+      const f = e.target.files?.[0];
+      if (f) this.setFile(f);
+      e.target.value = ''; // lets the same file be picked again
+    },
+
+    onPaste(e) {
+      const f = e.clipboardData?.files?.[0];
+      if (f) {
+        e.preventDefault();
+        this.setFile(f);
+      }
+    },
+
+    /* ---------- Emoji ---------- */
+    insertEmoji(emoji) {
+      const el = this.$refs.textarea;
+      const start = el.selectionStart ?? this.draft.length;
+      const end = el.selectionEnd ?? start;
+      this.draft = this.draft.slice(0, start) + emoji + this.draft.slice(end);
+      this.$nextTick(() => {
+        el.focus();
+        el.selectionStart = el.selectionEnd = start + emoji.length;
+      });
+    },
+
+    closeEmojiOnOutsideClick(e) {
+      if (this.showEmoji && !this.$refs.emojiWrap?.contains(e.target)) this.showEmoji = false;
+    },
+
+    /* ---------- Sending ---------- */
+    async submit() {
+      const body = this.draft.trim();
+      if ((!body && !this.file) || this.sending) return;
+
+      this.sending = true;
+      this.error = '';
+      try {
+        await this.sender({ body, file: this.file, onProgress: (p) => (this.progress = p) });
+        this.draft = '';
+        this.clearFile();
+        this.showEmoji = false;
+      } catch (e) {
+        const data = e.response?.data;
+        this.error =
+          e.response?.status === 413
+            ? 'That file is too large for the server.'
+            : data?.errors?.file?.[0] ?? data?.errors?.body?.[0] ?? data?.message ?? 'Could not send. Try again.';
+      } finally {
+        this.sending = false;
+        this.progress = null;
+      }
+    },
+
+    onKey(e) {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        this.submit();
+      }
+    },
+
+    /* ---------- Display helpers ---------- */
+    time(iso) {
+      return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    },
+
+    fmtSize(n) {
+      return n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`;
+    },
+
+    extOf(name = '') {
+      return name.includes('.') ? name.split('.').pop().slice(0, 4).toUpperCase() : 'FILE';
+    },
+
+    isEmojiOnly(m) {
+      return !m.attachment && !!m.body && Array.from(m.body).length <= 12 && EMOJI_ONLY.test(m.body);
+    },
+
+    async scrollDown() {
+      await this.$nextTick();
+      const el = this.$refs.scroller;
+      if (el) el.scrollTop = el.scrollHeight;
+    },
+  },
+
+  components: { EmojiPicker },
+
+  watch: {
+    'messages.length'() {
+      this.scrollDown();
+    },
+
+    'chat.key'() {
+      this.clearFile(); // never carry an attachment over into a different conversation
+      this.error = '';
+      this.showEmoji = false;
+      this.scrollDown();
+    },
+  },
+};
+</script>
