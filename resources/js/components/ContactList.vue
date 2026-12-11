@@ -1,6 +1,6 @@
 <script setup>
 defineProps({ contacts: Array, activeId: Number, online: Set });
-defineEmits(['select']);
+defineEmits(['select', 'find']);
 
 const time = (iso) =>
   iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
@@ -9,7 +9,8 @@ const time = (iso) =>
 <template>
   <ul class="contacts">
     <li v-if="!contacts.length" class="empty">
-      No one else is here yet. Register a second account in another browser to start chatting.
+      You have no friends to chat with yet. Send a friend request; once it is accepted, they appear here.
+      <button class="link" @click="$emit('find')">Find people</button>
     </li>
     <li v-for="c in contacts" :key="c.id">
       <button :class="{ active: c.id === activeId }" @click="$emit('select', c)">

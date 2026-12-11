@@ -3,16 +3,18 @@
 namespace App\Http\Controllers;
 
 use App\Events\MessageSent;
+use App\Models\Friendship;
 use App\Models\Message;
 use App\Models\User;
+use App\Support\Attachments;
 use Illuminate\Http\Request;
 
 class ChatController extends Controller
 {
-    /** Everyone else, with their last message and unread count, newest conversation first. */
+    /** Accepted friends only, with last message and unread count, newest conversation first. */
     public function contacts(Request $request)
     {
-        $me = $request->user()->id;
+        $me = (int) $request->user()->id;
 
         $unread = Message::where('receiver_id', $me)
             ->whereNull('read_at')
@@ -20,7 +22,8 @@ class ChatController extends Controller
             ->groupBy('sender_id')
             ->pluck('total', 'sender_id');
 
-        $contacts = User::where('id', '!=', $me)->orderBy('name')->get(['id', 'name'])
+        $contacts = User::whereIn('id', Friendship::friendIds($me)->all())
+            ->orderBy('name')->get(['id', 'name'])
             ->map(function ($user) use ($me, $unread) {
                 $last = Message::between($me, $user->id)->latest('id')->first();
 
@@ -28,7 +31,7 @@ class ChatController extends Controller
                     'id' => $user->id,
                     'name' => $user->name,
                     'unread' => (int) ($unread[$user->id] ?? 0),
-                    'last_message' => $last?->body,
+                    'last_message' => $last?->preview(),
                     'last_at' => $last?->created_at?->toISOString(),
                 ];
             })
@@ -38,10 +41,10 @@ class ChatController extends Controller
         return response()->json($contacts);
     }
 
-    /** The 100 most recent messages with one user; marks theirs as read. */
     public function messages(Request $request, User $user)
     {
-        $me = $request->user()->id;
+        $me = (int) $request->user()->id;
+        $this->ensureFriends($me, $user);
 
         Message::where('sender_id', $user->id)
             ->where('receiver_id', $me)
@@ -55,13 +58,19 @@ class ChatController extends Controller
 
     public function send(Request $request, User $user)
     {
-        $data = $request->validate(['body' => ['required', 'string', 'max:2000']]);
+        $me = (int) $request->user()->id;
+        $this->ensureFriends($me, $user);
+
+        $data = $request->validate([
+            'body' => ['nullable', 'string', 'max:2000', 'required_without:file'],
+            'file' => Attachments::rules(),
+        ], Attachments::messages());
 
         $message = Message::create([
-            'sender_id' => $request->user()->id,
+            'sender_id' => $me,
             'receiver_id' => $user->id,
-            'body' => trim($data['body']),
-        ]);
+            'body' => trim($data['body'] ?? ''),
+        ] + Attachments::store($request->file('file'), 'chat/messages'));
 
         broadcast(new MessageSent($message))->toOthers();
 
@@ -70,11 +79,32 @@ class ChatController extends Controller
 
     public function markRead(Request $request, User $user)
     {
+        $me = (int) $request->user()->id;
+        $this->ensureFriends($me, $user);
+
         Message::where('sender_id', $user->id)
-            ->where('receiver_id', $request->user()->id)
+            ->where('receiver_id', $me)
             ->whereNull('read_at')
             ->update(['read_at' => now()]);
 
         return response()->noContent();
+    }
+
+    /** Serves a message's attachment, only to the two people in that chat. */
+    public function file(Request $request, Message $message)
+    {
+        $me = (int) $request->user()->id;
+        $other = (int) ($me === (int) $message->sender_id ? $message->receiver_id : $message->sender_id);
+
+        abort_unless(in_array($me, [(int) $message->sender_id, (int) $message->receiver_id], true), 403);
+        abort_unless(Friendship::areFriends($me, $other), 403);
+        abort_unless($message->attachment_path, 404);
+
+        return Attachments::respond($message->attachment_path, $message->attachment_name, $message->attachment_mime);
+    }
+
+    private function ensureFriends(int $me, User $other): void
+    {
+        abort_unless(Friendship::areFriends($me, $other->id), 403, 'You can only chat with friends.');
     }
 }

@@ -2,13 +2,15 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import ContactList from './ContactList.vue';
 import GroupList from './GroupList.vue';
+import PeopleList from './PeopleList.vue';
 import MessagePane from './MessagePane.vue';
 import NewGroupModal from './NewGroupModal.vue';
 
 const props = defineProps({ me: Object });
 
-const tab = ref('people');
-const contacts = ref([]);
+const tab = ref('chats'); // people | chats | groups
+const people = ref([]);
+const contacts = ref([]); // accepted friends only
 const groups = ref([]);
 const activeUser = ref(null);
 const activeGroup = ref(null);
@@ -18,7 +20,8 @@ const showNew = ref(false);
 const subscribed = new Set();
 
 const hasSelection = computed(() => !!(activeUser.value || activeGroup.value));
-const peopleUnread = computed(() => contacts.value.reduce((n, c) => n + c.unread, 0));
+const requestCount = computed(() => people.value.filter((p) => p.status === 'received').length);
+const chatUnread = computed(() => contacts.value.reduce((n, c) => n + c.unread, 0));
 const groupUnread = computed(() => groups.value.reduce((n, g) => n + g.unread, 0));
 
 const chat = computed(() => {
@@ -47,11 +50,52 @@ const chat = computed(() => {
 
 const byRecent = (a, b) => (b.last_at ?? '').localeCompare(a.last_at ?? '');
 
-/* ---------- People ---------- */
+// Text shown in lists for a message (attachment-only messages get a label).
+const preview = (m) => m.body || (m.attachment ? (m.attachment.is_image ? '📷 Photo' : m.attachment.is_video ? '🎬 Video' : `📎 ${m.attachment.name}`) : '');
+
+/* ---------- Friends ---------- */
+
+async function loadPeople() {
+  people.value = (await window.axios.get('/api/people')).data;
+}
 
 async function loadContacts() {
   contacts.value = (await window.axios.get('/api/contacts')).data;
+
+  // Keep the open chat pointing at the fresh object, or close it if we're no longer friends.
+  if (activeUser.value) {
+    const fresh = contacts.value.find((c) => c.id === activeUser.value.id);
+    if (fresh) {
+      activeUser.value = fresh;
+    } else {
+      activeUser.value = null;
+      messages.value = [];
+    }
+  }
 }
+
+const refreshFriends = () => Promise.all([loadPeople(), loadContacts()]);
+
+async function friendAction(method, url) {
+  try {
+    await window.axios({ method, url });
+  } finally {
+    await refreshFriends();
+  }
+}
+
+const addFriend = (p) => friendAction('post', `/api/friends/${p.id}/request`);
+const acceptFriend = (p) => friendAction('post', `/api/friends/${p.id}/accept`);
+const removeFriend = (p) => friendAction('delete', `/api/friends/${p.id}`);
+
+function messageFriend(p) {
+  const contact = contacts.value.find((c) => c.id === p.id);
+  if (!contact) return;
+  tab.value = 'chats';
+  selectUser(contact);
+}
+
+/* ---------- Chats ---------- */
 
 async function selectUser(contact) {
   activeGroup.value = null;
@@ -70,7 +114,7 @@ async function onIncoming({ message }) {
     if (!contact) return;
   }
 
-  contact.last_message = message.body;
+  contact.last_message = preview(message);
   contact.last_at = message.created_at;
 
   if (activeUser.value?.id === contact.id) {
@@ -93,6 +137,10 @@ function subscribeGroup(id) {
 async function loadGroups() {
   groups.value = (await window.axios.get('/api/groups')).data;
   groups.value.forEach((g) => subscribeGroup(g.id));
+
+  if (activeGroup.value) {
+    activeGroup.value = groups.value.find((g) => g.id === activeGroup.value.id) ?? null;
+  }
 }
 
 async function selectGroup(group) {
@@ -121,7 +169,7 @@ async function onGroupIncoming({ message }) {
     if (!group) return;
   }
 
-  group.last_message = `${message.sender_name}: ${message.body}`;
+  group.last_message = `${message.sender_name}: ${preview(message)}`;
   group.last_at = message.created_at;
 
   if (activeGroup.value?.id === group.id) {
@@ -133,21 +181,34 @@ async function onGroupIncoming({ message }) {
   groups.value.sort(byRecent);
 }
 
-/* ---------- Sending (works for both) ---------- */
+/* ---------- Sending (chats and groups) ---------- */
 
-async function send(body) {
+function toForm({ body, file }) {
+  const form = new FormData();
+  if (body) form.append('body', body);
+  if (file) form.append('file', file);
+  return form;
+}
+
+// Throws on failure so the composer can show the error and keep the draft.
+async function send(payload) {
+  const form = toForm(payload);
+  const config = {
+    onUploadProgress: (e) => payload.onProgress?.(e.total ? Math.round((e.loaded / e.total) * 100) : null),
+  };
+
   if (activeUser.value) {
     const contact = activeUser.value;
-    const { data } = await window.axios.post(`/api/messages/${contact.id}`, { body });
-    messages.value.push(data);
-    contact.last_message = data.body;
+    const { data } = await window.axios.post(`/api/messages/${contact.id}`, form, config);
+    if (activeUser.value?.id === contact.id) messages.value.push(data);
+    contact.last_message = preview(data);
     contact.last_at = data.created_at;
     contacts.value.sort(byRecent);
   } else if (activeGroup.value) {
     const group = activeGroup.value;
-    const { data } = await window.axios.post(`/api/groups/${group.id}/messages`, { body });
-    messages.value.push(data);
-    group.last_message = `${data.sender_name}: ${data.body}`;
+    const { data } = await window.axios.post(`/api/groups/${group.id}/messages`, form, config);
+    if (activeGroup.value?.id === group.id) messages.value.push(data);
+    group.last_message = `${data.sender_name}: ${preview(data)}`;
     group.last_at = data.created_at;
     groups.value.sort(byRecent);
   }
@@ -163,19 +224,20 @@ async function logout() {
   window.location.reload();
 }
 
-onMounted(() => {
-  loadContacts();
-  loadGroups();
+onMounted(async () => {
+  await Promise.all([loadPeople(), loadContacts(), loadGroups()]);
+  if (!contacts.value.length) tab.value = 'people'; // new account: start where friends are found
 
   window.Echo.private(`chat.${props.me.id}`)
     .listen('.message.sent', onIncoming)
-    .listen('.group.added', loadGroups); // someone added you to a group
+    .listen('.group.added', loadGroups)
+    .listen('.friend.updated', refreshFriends); // request received, accepted, declined or removed
 
   window.Echo.join('online')
     .here((users) => (online.value = new Set(users.map((u) => u.id))))
     .joining((u) => {
       online.value = new Set(online.value).add(u.id);
-      if (!contacts.value.some((c) => c.id === u.id)) loadContacts();
+      if (!people.value.some((p) => p.id === u.id)) loadPeople(); // someone new registered
     })
     .leaving((u) => {
       const next = new Set(online.value);
@@ -204,19 +266,31 @@ onBeforeUnmount(() => {
 
       <div class="tabs" role="tablist">
         <button role="tab" :aria-selected="tab === 'people'" :class="{ on: tab === 'people' }" @click="tab = 'people'">
-          People <b v-if="peopleUnread" class="badge">{{ peopleUnread }}</b>
+          People <b v-if="requestCount" class="badge">{{ requestCount }}</b>
+        </button>
+        <button role="tab" :aria-selected="tab === 'chats'" :class="{ on: tab === 'chats' }" @click="tab = 'chats'">
+          Chats <b v-if="chatUnread" class="badge">{{ chatUnread }}</b>
         </button>
         <button role="tab" :aria-selected="tab === 'groups'" :class="{ on: tab === 'groups' }" @click="tab = 'groups'">
           Groups <b v-if="groupUnread" class="badge">{{ groupUnread }}</b>
         </button>
       </div>
 
-      <ContactList
+      <PeopleList
         v-if="tab === 'people'"
+        :people="people"
+        @add="addFriend"
+        @accept="acceptFriend"
+        @remove="removeFriend"
+        @message="messageFriend"
+      />
+      <ContactList
+        v-else-if="tab === 'chats'"
         :contacts="contacts"
         :active-id="activeUser?.id"
         :online="online"
         @select="selectUser"
+        @find="tab = 'people'"
       />
       <GroupList
         v-else
@@ -227,7 +301,7 @@ onBeforeUnmount(() => {
       />
     </aside>
 
-    <MessagePane :me="me" :chat="chat" :messages="messages" @send="send" @back="back" />
+    <MessagePane :me="me" :chat="chat" :messages="messages" :sender="send" @back="back" />
 
     <NewGroupModal v-if="showNew" :contacts="contacts" @create="createGroup" @close="showNew = false" />
   </div>

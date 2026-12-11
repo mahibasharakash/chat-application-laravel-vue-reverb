@@ -2,12 +2,18 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasAttachment;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class GroupMessage extends Model
 {
-    protected $fillable = ['group_id', 'sender_id', 'body'];
+    use HasAttachment;
+
+    protected $fillable = [
+        'group_id', 'sender_id', 'body',
+        'attachment_path', 'attachment_name', 'attachment_mime', 'attachment_size',
+    ];
 
     protected $hidden = ['sender'];
 
@@ -21,5 +27,10 @@ class GroupMessage extends Model
     public function getSenderNameAttribute(): ?string
     {
         return $this->sender?->name;
+    }
+
+    protected function attachmentUrl(): string
+    {
+        return "/api/group-messages/{$this->id}/file";
     }
 }

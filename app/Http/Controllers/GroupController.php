@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Events\GroupCreated;
 use App\Events\GroupMessageSent;
+use App\Models\Friendship;
 use App\Models\Group;
 use App\Models\GroupMessage;
+use App\Support\Attachments;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -38,6 +40,14 @@ class GroupController extends Controller
 
         $me = $request->user()->id;
 
+        // Only friends can be added to a group.
+        $friendIds = Friendship::friendIds((int) $me);
+        abort_unless(
+            collect($data['members'])->every(fn ($id) => $friendIds->contains((int) $id)),
+            422,
+            'You can only add friends to a group.'
+        );
+
         $group = Group::create(['name' => trim($data['name']), 'created_by' => $me]);
 
         $ids = collect($data['members'])->push($me)->unique()->values();
@@ -69,13 +79,16 @@ class GroupController extends Controller
         $me = $request->user()->id;
         $this->ensureMember($group, $me);
 
-        $data = $request->validate(['body' => ['required', 'string', 'max:2000']]);
+        $data = $request->validate([
+            'body' => ['nullable', 'string', 'max:2000', 'required_without:file'],
+            'file' => Attachments::rules(),
+        ], Attachments::messages());
 
         $message = GroupMessage::create([
             'group_id' => $group->id,
             'sender_id' => $me,
-            'body' => trim($data['body']),
-        ])->load('sender:id,name');
+            'body' => trim($data['body'] ?? ''),
+        ] + Attachments::store($request->file('file'), 'chat/groups'))->load('sender:id,name');
 
         broadcast(new GroupMessageSent($message))->toOthers();
 
@@ -89,6 +102,15 @@ class GroupController extends Controller
         $this->markRead($group, $me);
 
         return response()->noContent();
+    }
+
+    /** Serves a group message's attachment, only to members of that group. */
+    public function file(Request $request, GroupMessage $groupMessage)
+    {
+        $this->ensureMember(Group::findOrFail($groupMessage->group_id), (int) $request->user()->id);
+        abort_unless($groupMessage->attachment_path, 404);
+
+        return Attachments::respond($groupMessage->attachment_path, $groupMessage->attachment_name, $groupMessage->attachment_mime);
     }
 
     private function ensureMember(Group $group, int $userId): void
@@ -123,7 +145,7 @@ class GroupController extends Controller
             'name' => $group->name,
             'members' => $group->members->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->values(),
             'unread' => $unread,
-            'last_message' => $last ? $last->sender_name . ': ' . $last->body : null,
+            'last_message' => $last ? $last->sender_name . ': ' . $last->preview() : null,
             'last_at' => ($last?->created_at ?? $group->created_at)->toISOString(),
         ];
     }
