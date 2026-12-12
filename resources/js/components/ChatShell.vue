@@ -2,10 +2,13 @@
   <div class="shell" :class="{ 'has-selection': hasSelection }">
     <aside class="sidebar">
       <header>
-        <div>
-          <strong>{{ me.name }}</strong>
-          <small>Signed in</small>
-        </div>
+        <button class="me" type="button" title="Edit your profile" @click="showProfile = true">
+          <Avatar :name="me.name" :src="me.avatar_url" />
+          <span class="me-text">
+            <strong>{{ me.name }}</strong>
+            <small>Edit profile</small>
+          </span>
+        </button>
         <button class="link" @click="logout">Log out</button>
       </header>
 
@@ -56,9 +59,14 @@
       @back="back"
       @delete-message="deleteMessage"
       @delete-chat="deleteGroup"
+      @view-profile="profileUserId = $event"
     />
 
     <NewGroupModal v-if="showNew" :contacts="contacts" @create="createGroup" @close="showNew = false" />
+
+    <ProfileModal v-if="showProfile" :me="me" @saved="onProfileSaved" @close="showProfile = false" />
+
+    <UserProfileModal v-if="profileUserId" :key="profileUserId" :user-id="profileUserId" @close="profileUserId = null" />
 
     <ConfirmModal
       v-if="confirm"
@@ -78,12 +86,15 @@
 </template>
 
 <script>
+import Avatar from './Avatar.vue';
 import ContactList from './ContactList.vue';
 import GroupList from './GroupList.vue';
 import PeopleList from './PeopleList.vue';
 import MessagePane from './MessagePane.vue';
 import NewGroupModal from './NewGroupModal.vue';
 import ConfirmModal from './ConfirmModal.vue';
+import ProfileModal from './ProfileModal.vue';
+import UserProfileModal from './UserProfileModal.vue';
 
 const byRecent = (a, b) => (b.last_at ?? '').localeCompare(a.last_at ?? '');
 
@@ -100,6 +111,7 @@ const snippet = (m) => {
 
 export default {
   props: { me: Object },
+  emits: ['profile-updated'],
 
   data() {
     return {
@@ -112,6 +124,8 @@ export default {
       messages: [],
       online: new Set(),
       showNew: false,
+      showProfile: false,
+      profileUserId: null, // whose profile card is open
       confirm: null, // the open confirmation popup, or null
     };
   },
@@ -128,7 +142,8 @@ export default {
       .listen('.message.deleted', this.onMessageDeleted)
       .listen('.group.added', this.loadGroups)
       .listen('.group.deleted', this.onGroupDeleted)
-      .listen('.friend.updated', this.refreshFriends);
+      .listen('.friend.updated', this.refreshFriends)
+      .listen('.profile.updated', this.onProfileUpdated);
 
     window.Echo.join('online')
       .here((users) => (this.online = new Set(users.map((u) => u.id))))
@@ -153,6 +168,19 @@ export default {
   },
 
   methods: {
+    /* ---------- Profile ---------- */
+    // I saved my own profile: tell the app so the new name/photo shows everywhere.
+    onProfileSaved(user) {
+      this.showProfile = false;
+      this.$emit('profile-updated', user);
+    },
+
+    // A friend or group-mate changed their name or photo.
+    onProfileUpdated() {
+      this.refreshFriends();
+      this.loadGroups();
+    },
+
     /* ---------- Friends ---------- */
     async loadPeople() {
       this.people = (await window.axios.get('/api/people')).data;
@@ -482,7 +510,7 @@ export default {
     },
   },
 
-  components: { ContactList, GroupList, PeopleList, MessagePane, NewGroupModal, ConfirmModal },
+  components: { Avatar, ProfileModal, UserProfileModal, ContactList, GroupList, PeopleList, MessagePane, NewGroupModal, ConfirmModal },
 
   computed: {
     hasSelection() {
@@ -507,6 +535,8 @@ export default {
           title: u.name,
           subtitle: this.online.has(u.id) ? 'Online' : 'Offline',
           initial: u.name.charAt(0).toUpperCase(),
+          avatar: u.avatar_url,
+          userId: u.id, // lets the header open this person's profile
           isGroup: false,
           canDelete: false,
         };
@@ -518,6 +548,7 @@ export default {
           title: g.name,
           subtitle: g.members.map((m) => (m.id === this.me.id ? 'You' : m.name)).join(', '),
           initial: g.name.charAt(0).toUpperCase(),
+          avatar: null, // groups show their initial
           isGroup: true,
           canDelete: g.created_by === this.me.id, // only the creator sees "Delete group"
         };

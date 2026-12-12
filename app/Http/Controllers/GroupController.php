@@ -24,7 +24,7 @@ class GroupController extends Controller
         $reads = DB::table('group_user')->where('user_id', $me)->pluck('last_read_id', 'group_id');
 
         $groups = Group::whereIn('id', $reads->keys()->all())
-            ->with('members:id,name')
+            ->with('members:id,name,avatar_path')
             ->get()
             ->map(fn ($g) => $this->present($g, $me, (int) $reads[$g->id]))
             ->sortByDesc('last_at')
@@ -59,7 +59,7 @@ class GroupController extends Controller
         // Let the other members know so the group appears in their list right away.
         broadcast(new GroupCreated($group->id, $ids->reject(fn ($id) => $id === $me)->values()->all()));
 
-        return response()->json($this->present($group->load('members:id,name'), $me, 0), 201);
+        return response()->json($this->present($group->load('members:id,name,avatar_path'), $me, 0), 201);
     }
 
     public function messages(Request $request, Group $group)
@@ -216,7 +216,7 @@ class GroupController extends Controller
             'id' => $group->id,
             'name' => $group->name,
             'created_by' => (int) $group->created_by,
-            'members' => $group->members->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->values(),
+            'members' => $group->members->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'avatar_url' => $u->avatar_url])->values(),
             'unread' => $unread,
             'last_message' => $last ? $last->sender_name . ': ' . $last->preview() : null,
             'last_at' => ($last?->created_at ?? $group->created_at)->toISOString(),

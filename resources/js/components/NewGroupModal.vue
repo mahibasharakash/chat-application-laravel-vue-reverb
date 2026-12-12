@@ -13,7 +13,7 @@
         <p v-if="!contacts.length" class="hint">You need friends first. Add some in the People tab.</p>
         <label v-for="c in contacts" :key="c.id" class="pick">
           <input v-model="selected" type="checkbox" :value="c.id" />
-          <span class="avatar small">{{ c.name.charAt(0).toUpperCase() }}</span>
+          <Avatar :name="c.name" :src="c.avatar_url" :size="28" />
           {{ c.name }}
         </label>
       </fieldset>
@@ -27,6 +27,7 @@
 </template>
 
 <script>
+import Avatar from './Avatar.vue';
 export default {
   props: { contacts: Array },
   emits: ['create', 'close'],
@@ -52,5 +53,7 @@ export default {
       return !!this.name.trim() && this.selected.length > 0;
     },
   },
+
+  components: { Avatar },
 };
 </script>

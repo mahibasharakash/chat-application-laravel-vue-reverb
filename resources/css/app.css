@@ -217,3 +217,67 @@ button.link { background: none; border: 0; color: var(--accent); font-weight: 60
 @keyframes cm-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes cm-pop { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .confirm-overlay, .modal.confirm { animation: none; } }
+
+/* Avatars and profile */
+.avatar img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+
+.sidebar > header .me { display: flex; align-items: center; gap: 0.7rem; min-width: 0; padding: 0.2rem 0.5rem 0.2rem 0.2rem; background: none; border: 0; border-radius: 10px; text-align: left; }
+.sidebar > header .me:hover { background: #e9eef0; }
+.me-text { display: grid; min-width: 0; line-height: 1.2; }
+.me-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.modal.profile { width: min(440px, 100%); }
+.photo-row { display: flex; align-items: center; gap: 1rem; }
+.photo-actions { display: grid; gap: 0.4rem; justify-items: start; }
+.photo-actions small { color: var(--muted); }
+.profile input:not([type='file']), .profile textarea { width: 100%; padding: 0.6rem 0.7rem; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
+.profile textarea { resize: vertical; }
+.profile .count { justify-self: end; color: var(--muted); }
+.profile .field-error { margin: 0; color: var(--alert); font-size: 0.85rem; }
+.link.danger-link { color: var(--alert); }
+
+/* Avatars and profile */
+.avatar img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+
+.sidebar > header .me { display: flex; align-items: center; gap: 0.7rem; min-width: 0; padding: 0.2rem 0.5rem 0.2rem 0.2rem; background: none; border: 0; border-radius: 10px; text-align: left; }
+.sidebar > header .me:hover { background: #e9eef0; }
+.me-text { display: grid; min-width: 0; line-height: 1.2; }
+.me-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.modal.profile { width: min(440px, 100%); }
+.photo-row { display: flex; align-items: center; gap: 1rem; }
+.photo-actions { display: grid; gap: 0.4rem; justify-items: start; }
+.photo-actions small { color: var(--muted); }
+.profile input:not([type='file']), .profile textarea { width: 100%; padding: 0.6rem 0.7rem; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
+.profile textarea { resize: vertical; }
+.profile .count { justify-self: end; color: var(--muted); }
+.profile .field-error { margin: 0; color: var(--alert); font-size: 0.85rem; }
+.link.danger-link { color: var(--alert); }
+
+/* Extra fields in my own profile form */
+.profile .field-group { display: grid; gap: 0.6rem; }
+.profile .field-group h3 { margin: 0.2rem 0 0; font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.profile .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.profile .share-note { margin: 0; font-size: 0.82rem; color: var(--muted); }
+
+/* Opening someone's profile from the chat */
+.pane > header .who { display: flex; align-items: center; gap: 0.75rem; min-width: 0; padding: 0.2rem 0.6rem 0.2rem 0.2rem; background: none; border: 0; border-radius: 10px; text-align: left; }
+.pane > header .who:hover { background: #e9eef0; }
+.pane > header .who .titles { display: grid; line-height: 1.2; min-width: 0; }
+.bubble button.sender { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
+.bubble button.sender:hover { text-decoration: underline; }
+
+/* The read-only profile card */
+.modal.profile-view { width: min(400px, 100%); outline: none; }
+.pv-head { display: grid; justify-items: center; gap: 0.4rem; text-align: center; }
+.pv-head h2 { margin: 0.3rem 0 0; font-size: 1.3rem; }
+.pv-about { margin: 0; color: var(--muted); max-width: 32ch; overflow-wrap: anywhere; }
+.pv-list { margin: 0; display: grid; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
+.pv-list > div { display: grid; grid-template-columns: 96px 1fr; gap: 0.75rem; padding: 0.6rem 0.9rem; border-bottom: 1px solid var(--line); }
+.pv-list > div:last-child { border-bottom: 0; }
+.pv-list dt { color: var(--muted); font-size: 0.85rem; }
+.pv-list dd { margin: 0; overflow-wrap: anywhere; }
+.pv-list a { color: var(--accent); font-weight: 500; }
+.pv-empty { color: var(--muted); font-style: italic; }
+.pv-note { margin: 0; padding: 0.4rem 0; text-align: center; color: var(--muted); }
+.pv-error { margin: 0; color: var(--alert); text-align: center; }

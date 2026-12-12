@@ -6,7 +6,7 @@
       <section v-if="received.length">
         <h3>Friend requests</h3>
         <div v-for="p in received" :key="p.id" class="person">
-          <span class="avatar">{{ p.name.charAt(0).toUpperCase() }}</span>
+          <Avatar :name="p.name" :src="p.avatar_url" />
           <strong>{{ p.name }}</strong>
           <span class="buttons">
             <button class="mini" :disabled="busyId === p.id" @click="act('accept', p)">Accept</button>
@@ -21,7 +21,7 @@
           {{ query ? 'No one matches that search.' : 'No one new to add right now.' }}
         </p>
         <div v-for="p in discover" :key="p.id" class="person">
-          <span class="avatar">{{ p.name.charAt(0).toUpperCase() }}</span>
+          <Avatar :name="p.name" :src="p.avatar_url" />
           <strong>{{ p.name }}</strong>
           <span class="buttons">
             <button v-if="p.status === 'none'" class="mini" :disabled="busyId === p.id" @click="act('add', p)">
@@ -38,7 +38,7 @@
       <section v-if="friends.length">
         <h3>Friends</h3>
         <div v-for="p in friends" :key="p.id" class="person">
-          <span class="avatar">{{ p.name.charAt(0).toUpperCase() }}</span>
+          <Avatar :name="p.name" :src="p.avatar_url" />
           <strong>{{ p.name }}</strong>
           <span class="buttons">
             <button class="mini" @click="$emit('message', p)">Message</button>
@@ -51,6 +51,7 @@
 </template>
 
 <script>
+import Avatar from './Avatar.vue';
 export default {
   props: { people: Array },
   emits: ['add', 'accept', 'remove', 'unfriend', 'message'],
@@ -89,5 +90,7 @@ export default {
       return this.matches.filter((p) => p.status === 'friends');
     },
   },
+
+  components: { Avatar },
 };
 </script>

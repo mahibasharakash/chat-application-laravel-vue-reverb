@@ -8,7 +8,7 @@
       </li>
       <li v-for="g in groups" :key="g.id">
         <button :class="{ active: g.id === activeId }" @click="$emit('select', g)">
-          <span class="avatar group">{{ g.name.charAt(0).toUpperCase() }}</span>
+          <Avatar :name="g.name" group />
           <span class="meta">
             <strong>{{ g.name }}</strong>
             <span class="preview">{{ g.last_message ?? `${g.members.length} members` }}</span>
@@ -24,6 +24,7 @@
 </template>
 
 <script>
+import Avatar from './Avatar.vue';
 export default {
   props: { groups: Array, activeId: Number },
   emits: ['select', 'new'],
@@ -33,5 +34,7 @@ export default {
       return iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
     },
   },
+
+  components: { Avatar },
 };
 </script>

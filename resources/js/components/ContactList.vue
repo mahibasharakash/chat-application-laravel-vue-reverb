@@ -6,10 +6,7 @@
     </li>
     <li v-for="c in contacts" :key="c.id">
       <button :class="{ active: c.id === activeId }" @click="$emit('select', c)">
-        <span class="avatar">
-          {{ c.name.charAt(0).toUpperCase() }}
-          <i v-if="online.has(c.id)" class="dot" title="Online"></i>
-        </span>
+        <Avatar :name="c.name" :src="c.avatar_url" :online="online.has(c.id)" />
         <span class="meta">
           <strong>{{ c.name }}</strong>
           <span class="preview">{{ c.last_message ?? 'No messages yet' }}</span>
@@ -24,6 +21,7 @@
 </template>
 
 <script>
+import Avatar from './Avatar.vue';
 export default {
   props: { contacts: Array, activeId: Number, online: Set },
   emits: ['select', 'find'],
@@ -33,5 +31,7 @@ export default {
       return iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
     },
   },
+
+  components: { Avatar },
 };
 </script>

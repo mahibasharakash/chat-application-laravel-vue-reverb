@@ -10,7 +10,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <script>
-        window.__USER__ = @json(auth()->user()?->only(['id', 'name']));
+        window.__USER__ = {{ Illuminate\Support\Js::from(auth()->user()?->only(['id', 'name', 'email', 'about', 'phone', 'country', 'city', 'apartment', 'avatar_url'])) }};
     </script>
 </head>
 <body>

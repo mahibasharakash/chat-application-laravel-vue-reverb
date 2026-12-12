@@ -4,6 +4,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\FriendController;
 use App\Http\Controllers\GroupController;
+use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/auth/register', [AuthController::class, 'register'])->middleware('guest');
@@ -11,6 +12,11 @@ Route::post('/auth/login', [AuthController::class, 'login'])->middleware('guest'
 Route::post('/auth/logout', [AuthController::class, 'logout'])->middleware('auth');
 
 Route::middleware('auth')->prefix('api')->group(function () {
+    // Profile
+    Route::post('/profile', [ProfileController::class, 'update']);
+    Route::get('/users/{user}/avatar', [ProfileController::class, 'avatar']);
+    Route::get('/users/{user}/profile', [ProfileController::class, 'show']);
+
     // Friends
     Route::get('/people', [FriendController::class, 'people']);
     Route::post('/friends/{user}/request', [FriendController::class, 'request']);

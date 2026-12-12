@@ -25,13 +25,14 @@ class ChatController extends Controller
             ->pluck('total', 'sender_id');
 
         $contacts = User::whereIn('id', Friendship::friendIds($me)->all())
-            ->orderBy('name')->get(['id', 'name'])
+            ->orderBy('name')->get(['id', 'name', 'avatar_path'])
             ->map(function ($user) use ($me, $unread) {
                 $last = Message::between($me, $user->id)->latest('id')->first();
 
                 return [
                     'id' => $user->id,
                     'name' => $user->name,
+                    'avatar_url' => $user->avatar_url,
                     'unread' => (int) ($unread[$user->id] ?? 0),
                     'last_message' => $last?->preview(),
                     'last_at' => $last?->created_at?->toISOString(),

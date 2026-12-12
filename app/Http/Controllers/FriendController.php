@@ -21,7 +21,7 @@ class FriendController extends Controller
             ->get()
             ->keyBy(fn ($f) => (int) ($f->requester_id === $me ? $f->addressee_id : $f->requester_id));
 
-        $people = User::where('id', '!=', $me)->orderBy('name')->get(['id', 'name'])
+        $people = User::where('id', '!=', $me)->orderBy('name')->get(['id', 'name', 'avatar_path'])
             ->map(function ($user) use ($rows, $me) {
                 $f = $rows->get($user->id);
 
@@ -32,7 +32,7 @@ class FriendController extends Controller
                     default => 'received',
                 };
 
-                return ['id' => $user->id, 'name' => $user->name, 'status' => $status];
+                return ['id' => $user->id, 'name' => $user->name, 'avatar_url' => $user->avatar_url, 'status' => $status];
             });
 
         return response()->json($people);

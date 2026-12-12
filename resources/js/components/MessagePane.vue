@@ -5,11 +5,20 @@
     <template v-else>
       <header>
         <button class="back" @click="$emit('back')" aria-label="Back to conversations">‹</button>
-        <span class="avatar" :class="{ group: chat.isGroup }">{{ chat.initial }}</span>
-        <div class="titles">
-          <strong>{{ chat.title }}</strong>
-          <small>{{ chat.subtitle }}</small>
-        </div>
+        <button v-if="chat.userId" type="button" class="who" title="View profile" @click="$emit('view-profile', chat.userId)">
+          <Avatar :name="chat.title" :src="chat.avatar" />
+          <span class="titles">
+            <strong>{{ chat.title }}</strong>
+            <small>{{ chat.subtitle }}</small>
+          </span>
+        </button>
+        <template v-else>
+          <Avatar :name="chat.title" :src="chat.avatar" :group="chat.isGroup" />
+          <div class="titles">
+            <strong>{{ chat.title }}</strong>
+            <small>{{ chat.subtitle }}</small>
+          </div>
+        </template>
         <button v-if="chat.canDelete" type="button" class="danger" @click="$emit('delete-chat')">
           Delete group
         </button>
@@ -44,7 +53,7 @@
             </button>
           </span>
 
-          <span v-if="chat.isGroup && m.sender_id !== me.id" class="sender">{{ m.sender_name }}</span>
+          <button v-if="chat.isGroup && m.sender_id !== me.id" type="button" class="sender" title="View profile" @click="$emit('view-profile', m.sender_id)">{{ m.sender_name }}</button>
 
           <a v-if="m.attachment?.is_image" :href="m.attachment.url" target="_blank" rel="noopener" class="att-image">
             <img :src="m.attachment.url" :alt="m.attachment.name" loading="lazy" @load="scrollDown" />
@@ -144,6 +153,7 @@
 </template>
 
 <script>
+import Avatar from './Avatar.vue';
 import EmojiPicker from './EmojiPicker.vue';
 
 const MAX_BYTES = 50 * 1024 * 1024;
@@ -155,7 +165,7 @@ export default {
   // sender: async ({ body, file, onProgress }) => void  (throws if the message could not be sent)
   // editor: async (message, newBody) => void  (throws if the change could not be saved)
   props: { me: Object, chat: Object, messages: Array, sender: Function, editor: Function },
-  emits: ['back', 'delete-message', 'delete-chat'],
+  emits: ['back', 'delete-message', 'delete-chat', 'view-profile'],
 
   data() {
     return {
@@ -340,7 +350,7 @@ export default {
     },
   },
 
-  components: { EmojiPicker },
+  components: { Avatar, EmojiPicker },
 
   watch: {
     'messages.length'() {
