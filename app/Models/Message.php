@@ -10,11 +10,11 @@ class Message extends Model
     use HasAttachment;
 
     protected $fillable = [
-        'sender_id', 'receiver_id', 'body', 'read_at',
+        'sender_id', 'receiver_id', 'body', 'read_at', 'edited_at',
         'attachment_path', 'attachment_name', 'attachment_mime', 'attachment_size',
     ];
 
-    protected $casts = ['read_at' => 'datetime'];
+    protected $casts = ['read_at' => 'datetime', 'edited_at' => 'datetime'];
 
     /** All messages exchanged between two users, in either direction. */
     public function scopeBetween($query, int $a, int $b)

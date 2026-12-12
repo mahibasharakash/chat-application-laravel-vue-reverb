@@ -11,9 +11,11 @@ class GroupMessage extends Model
     use HasAttachment;
 
     protected $fillable = [
-        'group_id', 'sender_id', 'body',
+        'group_id', 'sender_id', 'body', 'edited_at',
         'attachment_path', 'attachment_name', 'attachment_mime', 'attachment_size',
     ];
+
+    protected $casts = ['edited_at' => 'datetime'];
 
     protected $hidden = ['sender'];
 

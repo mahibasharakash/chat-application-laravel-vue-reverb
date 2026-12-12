@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Events\GroupCreated;
 use App\Events\GroupDeleted;
 use App\Events\GroupMessageDeleted;
+use App\Events\GroupMessageUpdated;
 use App\Events\GroupMessageSent;
 use App\Models\Friendship;
 use App\Models\Group;
@@ -136,6 +137,26 @@ class GroupController extends Controller
         }
 
         return response()->noContent();
+    }
+
+    /** A member can edit only their own group messages. Attachments are untouched; only the text changes. */
+    public function updateMessage(Request $request, GroupMessage $groupMessage)
+    {
+        $me = (int) $request->user()->id;
+        $this->ensureMember(Group::findOrFail($groupMessage->group_id), $me);
+        abort_unless((int) $groupMessage->sender_id === $me, 403, 'You can only edit your own messages.');
+
+        $data = $request->validate([
+            'body' => [$groupMessage->attachment_path ? 'nullable' : 'required', 'string', 'max:2000'],
+        ]);
+        $body = trim($data['body'] ?? '');
+
+        if ($body !== (string) $groupMessage->body) {
+            $groupMessage->update(['body' => $body, 'edited_at' => now()]);
+            broadcast(new GroupMessageUpdated($groupMessage->load('sender:id,name')))->toOthers();
+        }
+
+        return response()->json($groupMessage->load('sender:id,name'));
     }
 
     /** A member can delete only their own group messages; any attached file is deleted from storage. */

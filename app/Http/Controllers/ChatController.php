@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Events\MessageDeleted;
 use App\Events\MessageSent;
+use App\Events\MessageUpdated;
 use App\Models\Friendship;
 use App\Models\Message;
 use App\Models\User;
@@ -89,6 +90,29 @@ class ChatController extends Controller
             ->update(['read_at' => now()]);
 
         return response()->noContent();
+    }
+
+    /** A user can edit only their own messages. Attachments are untouched; only the text changes. */
+    public function updateMessage(Request $request, Message $message)
+    {
+        $me = (int) $request->user()->id;
+        $other = (int) $message->receiver_id;
+
+        abort_unless((int) $message->sender_id === $me, 403, 'You can only edit your own messages.');
+        abort_unless(Friendship::areFriends($me, $other), 403, 'You can only chat with friends.');
+
+        // A message with a file may have its caption cleared; a text-only message may not be empty.
+        $data = $request->validate([
+            'body' => [$message->attachment_path ? 'nullable' : 'required', 'string', 'max:2000'],
+        ]);
+        $body = trim($data['body'] ?? '');
+
+        if ($body !== (string) $message->body) {
+            $message->update(['body' => $body, 'edited_at' => now()]);
+            broadcast(new MessageUpdated($message))->toOthers();
+        }
+
+        return response()->json($message);
     }
 
     /** A user can delete only their own messages; any attached file is deleted from storage. */

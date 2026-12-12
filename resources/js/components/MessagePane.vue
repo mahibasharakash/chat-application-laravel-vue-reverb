@@ -27,21 +27,22 @@
             { 'has-media': m.attachment?.is_image || m.attachment?.is_video, 'emoji-only': isEmojiOnly(m) },
           ]"
         >
-          <button
-            v-if="m.sender_id === me.id"
-            type="button"
-            class="del"
-            title="Delete message"
-            aria-label="Delete message"
-            @click="$emit('delete-message', m)"
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polyline points="3 6 5 6 21 6" />
-              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-              <path d="M10 11v6M14 11v6" />
-              <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-            </svg>
-          </button>
+          <span v-if="m.sender_id === me.id && editingId !== m.id" class="tools">
+            <button type="button" title="Edit message" aria-label="Edit message" @click="startEdit(m)">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+              </svg>
+            </button>
+            <button type="button" class="del" title="Delete message" aria-label="Delete message" @click="$emit('delete-message', m)">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                <path d="M10 11v6M14 11v6" />
+                <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+              </svg>
+            </button>
+          </span>
 
           <span v-if="chat.isGroup && m.sender_id !== me.id" class="sender">{{ m.sender_name }}</span>
 
@@ -64,8 +65,24 @@
             </span>
           </a>
 
-          <p v-if="m.body">{{ m.body }}</p>
-          <time>{{ time(m.created_at) }}</time>
+          <form v-if="editingId === m.id" class="edit-form" @submit.prevent="saveEdit(m)">
+            <textarea
+              ref="editBox"
+              v-model="editDraft"
+              rows="2"
+              maxlength="2000"
+              aria-label="Edit message"
+              @keydown="onEditKey($event, m)"
+            ></textarea>
+            <p v-if="editError" class="edit-error" role="alert">{{ editError }}</p>
+            <div class="edit-actions">
+              <button type="button" class="cancel" @click="cancelEdit">Cancel</button>
+              <button class="save" :disabled="editBusy">{{ editBusy ? 'Saving…' : 'Save' }}</button>
+            </div>
+          </form>
+          <p v-else-if="m.body">{{ m.body }}</p>
+
+          <time>{{ time(m.created_at) }}<span v-if="m.edited_at"> · edited</span></time>
         </div>
       </div>
 
@@ -136,7 +153,8 @@ const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictog
 export default {
   // chat: { key, title, subtitle, initial, isGroup, canDelete } or null when nothing is selected
   // sender: async ({ body, file, onProgress }) => void  (throws if the message could not be sent)
-  props: { me: Object, chat: Object, messages: Array, sender: Function },
+  // editor: async (message, newBody) => void  (throws if the change could not be saved)
+  props: { me: Object, chat: Object, messages: Array, sender: Function, editor: Function },
   emits: ['back', 'delete-message', 'delete-chat'],
 
   data() {
@@ -149,6 +167,10 @@ export default {
       progress: null, // upload percentage while sending
       showEmoji: false,
       accept: ACCEPT,
+      editingId: null, // id of the message being edited
+      editDraft: '',
+      editBusy: false,
+      editError: '',
     };
   },
 
@@ -243,6 +265,57 @@ export default {
       }
     },
 
+    /* ---------- Editing your own messages ---------- */
+    startEdit(m) {
+      this.editingId = m.id;
+      this.editDraft = m.body ?? '';
+      this.editError = '';
+      this.$nextTick(() => {
+        const box = [].concat(this.$refs.editBox ?? [])[0]; // refs inside v-for are arrays
+        if (box) {
+          box.focus();
+          box.setSelectionRange(box.value.length, box.value.length);
+        }
+      });
+    },
+
+    cancelEdit() {
+      this.editingId = null;
+      this.editDraft = '';
+      this.editError = '';
+    },
+
+    async saveEdit(m) {
+      if (this.editBusy) return;
+
+      const body = this.editDraft.trim();
+      if (body === (m.body ?? '')) return this.cancelEdit(); // nothing changed
+      if (!body && !m.attachment) {
+        this.editError = 'A message can’t be empty. Delete it instead.';
+        return;
+      }
+
+      this.editBusy = true;
+      this.editError = '';
+      try {
+        await this.editor(m, body);
+        this.cancelEdit();
+      } catch (e) {
+        this.editError = e.response?.data?.errors?.body?.[0] ?? e.response?.data?.message ?? 'Could not save the change.';
+      } finally {
+        this.editBusy = false;
+      }
+    },
+
+    onEditKey(e, m) {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        this.saveEdit(m);
+      } else if (e.key === 'Escape') {
+        this.cancelEdit();
+      }
+    },
+
     /* ---------- Display helpers ---------- */
     time(iso) {
       return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -275,6 +348,7 @@ export default {
     },
 
     'chat.key'() {
+      this.cancelEdit();
       this.clearFile(); // never carry an attachment over into a different conversation
       this.error = '';
       this.showEmoji = false;

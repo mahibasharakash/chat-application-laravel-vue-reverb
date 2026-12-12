@@ -53,7 +53,7 @@
 <script>
 export default {
   props: { people: Array },
-  emits: ['add', 'accept', 'remove', 'message'],
+  emits: ['add', 'accept', 'remove', 'unfriend', 'message'],
 
   data() {
     return {
@@ -70,9 +70,7 @@ export default {
     },
 
     unfriend(person) {
-      if (window.confirm(`Remove ${person.name} from your friends? You won't be able to message each other.`)) {
-        this.act('remove', person);
-      }
+      this.$emit('unfriend', person); // the parent shows the confirmation popup
     },
   },
 

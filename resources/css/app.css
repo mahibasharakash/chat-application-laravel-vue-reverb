@@ -174,3 +174,46 @@ button.link { background: none; border: 0; color: var(--accent); font-weight: 60
 @media (hover: none) { .bubble .del { opacity: 0.8; } }
 .pane > header .danger { margin-left: auto; flex: none; background: none; border: 1px solid var(--line); color: var(--alert); padding: 0.35rem 0.7rem; border-radius: 8px; font-size: 0.85rem; font-weight: 600; }
 .pane > header .danger:hover { background: #fbeae6; }
+
+/* Edit / delete controls on your own messages */
+.bubble { position: relative; }
+.bubble .tools { position: absolute; top: 50%; right: calc(100% + 6px); transform: translateY(-50%); display: flex; gap: 4px; opacity: 0; transition: opacity 0.12s; }
+.bubble:hover .tools, .bubble .tools:focus-within { opacity: 1; }
+.bubble .tools button { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 50%; background: #fff; color: var(--muted); box-shadow: 0 1px 4px rgba(20, 34, 43, 0.25); }
+.bubble .tools button:hover { color: var(--accent); }
+.bubble .tools button.del:hover { color: var(--alert); }
+@media (hover: none) { .bubble .tools { opacity: 0.85; } }
+
+.edit-form { display: grid; gap: 0.4rem; min-width: min(280px, 60vw); }
+.edit-form textarea { width: 100%; resize: vertical; padding: 0.5rem 0.6rem; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); }
+.edit-error { margin: 0; font-size: 0.8rem; color: #ffd9d0; }
+.edit-actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
+.edit-actions button { border: 1px solid transparent; border-radius: 8px; padding: 0.3rem 0.8rem; font-size: 0.82rem; font-weight: 600; }
+.edit-actions .save { background: #fff; color: var(--accent); }
+.edit-actions .save:disabled { opacity: 0.6; }
+.edit-actions .cancel { background: transparent; color: inherit; border-color: currentColor; opacity: 0.85; }
+
+.pane > header .danger { margin-left: auto; flex: none; background: none; border: 1px solid var(--line); color: var(--alert); padding: 0.35rem 0.7rem; border-radius: 8px; font-size: 0.85rem; font-weight: 600; }
+.pane > header .danger:hover { background: #fbeae6; }
+
+/* Confirmation popup (unfriend, delete message, delete group) */
+.confirm-overlay { z-index: 50; animation: cm-fade 0.12s ease-out; }
+.modal.confirm { width: min(440px, 100%); gap: 0.7rem; animation: cm-pop 0.14s ease-out; }
+.modal.confirm h2 { margin: 0; font-size: 1.2rem; }
+.modal.confirm p { margin: 0; color: var(--muted); line-height: 1.5; }
+.modal.confirm .send-error { margin: 0; color: var(--alert); font-weight: 500; }
+
+.confirm-icon { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 1.3rem; background: #dcebec; color: var(--accent); }
+.confirm-icon.danger { background: #fbeae6; color: var(--alert); }
+
+.confirm-detail { margin: 0; padding: 0.6rem 0.8rem; border-left: 3px solid var(--line); background: #eef2f4; border-radius: 6px; font-size: 0.9rem; overflow-wrap: anywhere; max-height: 6rem; overflow-y: auto; white-space: pre-wrap; }
+.confirm-type { display: grid; gap: 0.35rem; font-size: 0.9rem; }
+
+.ghost-btn { background: transparent; border: 1px solid var(--line); padding: 0.55rem 1rem; border-radius: var(--radius); font-weight: 600; }
+.danger-btn { background: var(--alert); color: #fff; border: 0; padding: 0.6rem 1.1rem; border-radius: var(--radius); font-weight: 600; }
+.danger-btn:disabled, .ghost-btn:disabled { opacity: 0.5; cursor: default; }
+.modal.confirm .actions { margin-top: 0.4rem; gap: 0.6rem; }
+
+@keyframes cm-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cm-pop { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .confirm-overlay, .modal.confirm { animation: none; } }

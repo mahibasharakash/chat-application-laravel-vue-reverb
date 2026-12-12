@@ -27,6 +27,7 @@
         @add="addFriend"
         @accept="acceptFriend"
         @remove="removeFriend"
+        @unfriend="confirmUnfriend"
         @message="messageFriend"
       />
       <ContactList
@@ -51,12 +52,28 @@
       :chat="chat"
       :messages="messages"
       :sender="send"
+      :editor="editMessage"
       @back="back"
       @delete-message="deleteMessage"
       @delete-chat="deleteGroup"
     />
 
     <NewGroupModal v-if="showNew" :contacts="contacts" @create="createGroup" @close="showNew = false" />
+
+    <ConfirmModal
+      v-if="confirm"
+      :title="confirm.title"
+      :message="confirm.message"
+      :detail="confirm.detail"
+      :confirm-text="confirm.confirmText"
+      :busy-text="confirm.busyText"
+      :danger="confirm.danger"
+      :require-text="confirm.requireText"
+      :busy="confirm.busy"
+      :error="confirm.error"
+      @confirm="runConfirm"
+      @cancel="closeConfirm"
+    />
   </div>
 </template>
 
@@ -66,6 +83,7 @@ import GroupList from './GroupList.vue';
 import PeopleList from './PeopleList.vue';
 import MessagePane from './MessagePane.vue';
 import NewGroupModal from './NewGroupModal.vue';
+import ConfirmModal from './ConfirmModal.vue';
 
 const byRecent = (a, b) => (b.last_at ?? '').localeCompare(a.last_at ?? '');
 
@@ -73,6 +91,12 @@ const byRecent = (a, b) => (b.last_at ?? '').localeCompare(a.last_at ?? '');
 const preview = (m) =>
   m.body ||
   (m.attachment ? (m.attachment.is_image ? '📷 Photo' : m.attachment.is_video ? '🎬 Video' : `📎 ${m.attachment.name}`) : '');
+
+// Short single-line version of a message for the confirmation popup.
+const snippet = (m) => {
+  const text = preview(m);
+  return text.length > 140 ? `${text.slice(0, 140)}…` : text;
+};
 
 export default {
   props: { me: Object },
@@ -88,6 +112,7 @@ export default {
       messages: [],
       online: new Set(),
       showNew: false,
+      confirm: null, // the open confirmation popup, or null
     };
   },
 
@@ -99,6 +124,7 @@ export default {
     // Listen first so nothing is missed while the lists load.
     window.Echo.private(`chat.${this.me.id}`)
       .listen('.message.sent', this.onIncoming)
+      .listen('.message.updated', this.onMessageUpdated)
       .listen('.message.deleted', this.onMessageDeleted)
       .listen('.group.added', this.loadGroups)
       .listen('.group.deleted', this.onGroupDeleted)
@@ -206,6 +232,12 @@ export default {
       this.contacts.sort(byRecent);
     },
 
+    // The other person edited one of their messages.
+    onMessageUpdated({ message }) {
+      if (this.activeUser?.id === message.sender_id) this.replaceMessage(message);
+      this.loadContacts(); // the list preview may show this message
+    },
+
     // The other person deleted one of their messages.
     onMessageDeleted({ message_id, sender_id }) {
       if (this.activeUser?.id === sender_id) {
@@ -220,6 +252,7 @@ export default {
       this.subscribed.add(id);
       window.Echo.private(`group.${id}`)
         .listen('.group.message.sent', this.onGroupIncoming)
+        .listen('.group.message.updated', this.onGroupMessageUpdated)
         .listen('.group.message.deleted', this.onGroupMessageDeleted);
     },
 
@@ -270,6 +303,12 @@ export default {
       this.groups.sort(byRecent);
     },
 
+    // Another member edited one of their group messages.
+    onGroupMessageUpdated({ message }) {
+      if (this.activeGroup?.id === message.group_id) this.replaceMessage(message);
+      this.loadGroups();
+    },
+
     // Another member deleted one of their group messages.
     onGroupMessageDeleted({ message_id, group_id }) {
       if (this.activeGroup?.id === group_id) {
@@ -293,42 +332,111 @@ export default {
       }
     },
 
-    async deleteGroup() {
+    /* ---------- Confirmation popup ---------- */
+    // options: { title, message, detail?, confirmText?, busyText?, danger?, requireText?, run }
+    // `run` is async; if it throws, the error is shown inside the popup and it stays open.
+    askConfirm(options) {
+      this.confirm = {
+        danger: true,
+        confirmText: 'Delete',
+        busyText: 'Deleting…',
+        detail: '',
+        requireText: '',
+        ...options,
+        busy: false,
+        error: '',
+      };
+    },
+
+    closeConfirm() {
+      if (this.confirm?.busy) return;
+      this.confirm = null;
+    },
+
+    async runConfirm() {
+      const c = this.confirm;
+      if (!c || c.busy) return;
+
+      c.busy = true;
+      c.error = '';
+      try {
+        await c.run();
+        this.confirm = null;
+      } catch (e) {
+        c.busy = false;
+        c.error = e.response?.data?.message ?? 'Something went wrong. Please try again.';
+      }
+    },
+
+    /* ---------- Unfriend, delete group, delete message ---------- */
+    confirmUnfriend(p) {
+      this.askConfirm({
+        title: `Unfriend ${p.name}?`,
+        message:
+          'You won’t be able to message each other any more. Your chat history is kept and comes back if you become friends again.',
+        confirmText: 'Unfriend',
+        busyText: 'Removing…',
+        run: () => this.removeFriend(p),
+      });
+    },
+
+    deleteGroup() {
       const group = this.activeGroup;
       if (!group || group.created_by !== this.me.id) return;
 
-      const ok = window.confirm(
-        `Delete “${group.name}” for everyone?\n\nAll messages and every shared image, video and file will be permanently deleted from the server. This cannot be undone.`
-      );
-      if (!ok) return;
-
-      try {
-        await window.axios.delete(`/api/groups/${group.id}`);
-      } catch (e) {
-        window.alert(e.response?.data?.message ?? 'Could not delete the group. Try again.');
-        return;
-      }
-      this.removeGroupLocally(group.id);
+      this.askConfirm({
+        title: 'Delete this group?',
+        message:
+          'This deletes the group for everyone. All messages and every shared photo, video and file will be permanently removed from the server. This can’t be undone.',
+        detail: group.name,
+        requireText: group.name,
+        confirmText: 'Delete group',
+        run: async () => {
+          await window.axios.delete(`/api/groups/${group.id}`);
+          this.removeGroupLocally(group.id);
+        },
+      });
     },
 
-    /* ---------- Deleting a message (chats and groups) ---------- */
-    async deleteMessage(m) {
+    deleteMessage(m) {
       const inGroup = !!this.activeGroup;
-      const question = m.attachment
-        ? 'Delete this message? The attached file will be permanently deleted from the server.'
-        : 'Delete this message?';
-      if (!window.confirm(question)) return;
+      const openId = (inGroup ? this.activeGroup : this.activeUser)?.id;
 
-      try {
-        await window.axios.delete(inGroup ? `/api/group-messages/${m.id}` : `/api/messages/${m.id}`);
-      } catch (e) {
-        window.alert(e.response?.data?.message ?? 'Could not delete the message. Try again.');
-        return;
-      }
+      this.askConfirm({
+        title: 'Delete this message?',
+        message: m.attachment
+          ? 'The message and its attached file will be permanently deleted for everyone in this chat.'
+          : 'This message will be deleted for everyone in this chat.',
+        detail: snippet(m),
+        run: async () => {
+          await window.axios.delete(inGroup ? `/api/group-messages/${m.id}` : `/api/messages/${m.id}`);
 
-      this.messages = this.messages.filter((x) => x.id !== m.id);
+          const sameChat = (inGroup ? this.activeGroup : this.activeUser)?.id === openId;
+          if (sameChat) this.messages = this.messages.filter((x) => x.id !== m.id);
+
+          if (inGroup) this.loadGroups();
+          else this.loadContacts(); // refresh the list preview
+        },
+      });
+    },
+
+    /* ---------- Editing a message (chats and groups) ---------- */
+    replaceMessage(updated) {
+      this.messages = this.messages.map((m) => (m.id === updated.id ? updated : m));
+    },
+
+    // Throws on failure so the message pane can show the error and keep the editor open.
+    async editMessage(m, body) {
+      const inGroup = !!this.activeGroup;
+      const openChat = inGroup ? this.activeGroup : this.activeUser;
+      const url = inGroup ? `/api/group-messages/${m.id}` : `/api/messages/${m.id}`;
+
+      const { data } = await window.axios.patch(url, { body });
+
+      const stillOpen = (inGroup ? this.activeGroup : this.activeUser)?.id === openChat?.id;
+      if (stillOpen) this.replaceMessage(data);
       if (inGroup) this.loadGroups();
-      else this.loadContacts(); // refresh the list preview
+      else this.loadContacts();
     },
 
     /* ---------- Sending (chats and groups) ---------- */
@@ -374,7 +482,7 @@ export default {
     },
   },
 
-  components: { ContactList, GroupList, PeopleList, MessagePane, NewGroupModal },
+  components: { ContactList, GroupList, PeopleList, MessagePane, NewGroupModal, ConfirmModal },
 
   computed: {
     hasSelection() {
