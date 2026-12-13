@@ -136,6 +136,7 @@ class ProfileController extends Controller
 
         $related = Friendship::where(fn ($q) => $q->where('requester_id', $me)->orWhere('addressee_id', $me))
             ->get()
+            ->toBase() // see Friendship::friendIds(): an empty Eloquent collection cannot be merged with plain ids
             ->map(fn ($f) => (int) ($f->requester_id === $me ? $f->addressee_id : $f->requester_id));
 
         $groupMates = DB::table('group_user as a')

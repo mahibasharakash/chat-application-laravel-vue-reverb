@@ -28,6 +28,7 @@ class Friendship extends Model
         return static::where('status', 'accepted')
             ->where(fn ($q) => $q->where('requester_id', $userId)->orWhere('addressee_id', $userId))
             ->get()
+            ->toBase() // a plain collection: an EMPTY Eloquent collection breaks push()/unique() when they hold plain ids
             ->map(fn ($f) => (int) ($f->requester_id === $userId ? $f->addressee_id : $f->requester_id))
             ->values();
     }

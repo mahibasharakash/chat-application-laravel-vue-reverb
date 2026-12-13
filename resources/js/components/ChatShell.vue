@@ -12,6 +12,8 @@
         <button class="link" @click="logout">Log out</button>
       </header>
 
+      <StoriesBar :me="me" :groups="storyGroups" @add="showComposer = true" @open="openStory" />
+
       <div class="tabs" role="tablist">
         <button role="tab" :aria-selected="tab === 'people'" :class="{ on: tab === 'people' }" @click="tab = 'people'">
           People <b v-if="requestCount" class="badge">{{ requestCount }}</b>
@@ -66,6 +68,18 @@
 
     <ProfileModal v-if="showProfile" :me="me" @saved="onProfileSaved" @close="showProfile = false" />
 
+    <StoryComposer v-if="showComposer" @close="showComposer = false" @posted="onStoryPosted" />
+
+    <StoryViewer
+      v-if="viewerUserId"
+      :groups="storyGroups"
+      :start-user-id="viewerUserId"
+      :paused="!!confirm"
+      @close="viewerUserId = null"
+      @seen="markStorySeen"
+      @delete="confirmDeleteStory"
+    />
+
     <UserProfileModal v-if="profileUserId" :key="profileUserId" :user-id="profileUserId" @close="profileUserId = null" />
 
     <ConfirmModal
@@ -95,6 +109,10 @@ import NewGroupModal from './NewGroupModal.vue';
 import ConfirmModal from './ConfirmModal.vue';
 import ProfileModal from './ProfileModal.vue';
 import UserProfileModal from './UserProfileModal.vue';
+import StoriesBar from './StoriesBar.vue';
+import StoryComposer from './StoryComposer.vue';
+import StoryViewer from './StoryViewer.vue';
+import '../../css/stories.css';
 
 const byRecent = (a, b) => (b.last_at ?? '').localeCompare(a.last_at ?? '');
 
@@ -126,6 +144,9 @@ export default {
       showNew: false,
       showProfile: false,
       profileUserId: null, // whose profile card is open
+      storyGroups: [], // active stories of me and my friends, one entry per person
+      showComposer: false,
+      viewerUserId: null, // whose story the viewer is showing
       confirm: null, // the open confirmation popup, or null
     };
   },
@@ -143,7 +164,9 @@ export default {
       .listen('.group.added', this.loadGroups)
       .listen('.group.deleted', this.onGroupDeleted)
       .listen('.friend.updated', this.refreshFriends)
-      .listen('.profile.updated', this.onProfileUpdated);
+      .listen('.profile.updated', this.onProfileUpdated)
+      .listen('.stories.updated', this.loadStories)
+      .listen('.story.viewed', this.onStoryViewed);
 
     window.Echo.join('online')
       .here((users) => (this.online = new Set(users.map((u) => u.id))))
@@ -157,17 +180,67 @@ export default {
         this.online = next;
       });
 
-    await Promise.all([this.loadPeople(), this.loadContacts(), this.loadGroups()]);
+    await Promise.allSettled([this.loadPeople(), this.loadContacts(), this.loadGroups(), this.loadStories()]);
+    this.storyTimer = setInterval(this.loadStories, 5 * 60 * 1000); // also drops stories that just expired
     if (!this.contacts.length) this.tab = 'people'; // new account: start where friends are found
   },
 
   beforeUnmount() {
+    clearInterval(this.storyTimer);
     window.Echo.leave(`chat.${this.me.id}`);
     window.Echo.leave('online');
     this.subscribed.forEach((id) => window.Echo.leave(`group.${id}`));
   },
 
   methods: {
+    /* ---------- Stories ---------- */
+    async loadStories() {
+      this.storyGroups = (await window.axios.get('/api/stories')).data;
+    },
+
+    // Opening my own story: fetch fresh numbers first, so the view count is never stale.
+    openStory(userId) {
+      this.viewerUserId = userId;
+      if (userId === this.me.id) this.loadStories();
+    },
+
+    // A friend just watched one of my stories: update the count on screen without any refresh.
+    onStoryViewed({ story_id, views_count }) {
+      for (const group of this.storyGroups) {
+        const story = group.stories.find((s) => s.id === story_id);
+        if (story) story.views_count = Math.max(story.views_count ?? 0, views_count);
+      }
+    },
+
+    onStoryPosted() {
+      this.showComposer = false;
+      this.loadStories();
+    },
+
+    // The viewer opened a friend's story: turn that part of the ring grey.
+    markStorySeen(storyId) {
+      for (const group of this.storyGroups) {
+        const story = group.stories.find((s) => s.id === storyId);
+        if (story) {
+          story.seen = true;
+          group.has_unseen = group.stories.some((s) => !s.seen);
+        }
+      }
+    },
+
+    confirmDeleteStory(story) {
+      this.askConfirm({
+        title: 'Delete this story?',
+        message: 'It will be removed for everyone, and the photo or video will be permanently deleted from the server.',
+        detail: story.caption || '',
+        confirmText: 'Delete story',
+        run: async () => {
+          await window.axios.delete(`/api/stories/${story.id}`);
+          await this.loadStories(); // the viewer moves on or closes by itself
+        },
+      });
+    },
+
     /* ---------- Profile ---------- */
     // I saved my own profile: tell the app so the new name/photo shows everywhere.
     onProfileSaved(user) {
@@ -202,7 +275,8 @@ export default {
     },
 
     refreshFriends() {
-      return Promise.all([this.loadPeople(), this.loadContacts()]);
+      // allSettled: one list failing to refresh must not make a successful action look like it failed
+      return Promise.allSettled([this.loadPeople(), this.loadContacts(), this.loadStories()]);
     },
 
     async friendAction(method, url) {
@@ -510,7 +584,7 @@ export default {
     },
   },
 
-  components: { Avatar, ProfileModal, UserProfileModal, ContactList, GroupList, PeopleList, MessagePane, NewGroupModal, ConfirmModal },
+  components: { Avatar, ProfileModal, UserProfileModal, StoriesBar, StoryComposer, StoryViewer, ContactList, GroupList, PeopleList, MessagePane, NewGroupModal, ConfirmModal },
 
   computed: {
     hasSelection() {

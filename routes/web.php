@@ -5,6 +5,7 @@ use App\Http\Controllers\ChatController;
 use App\Http\Controllers\FriendController;
 use App\Http\Controllers\GroupController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\StoryController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/auth/register', [AuthController::class, 'register'])->middleware('guest');
@@ -27,6 +28,14 @@ Route::middleware('auth')->prefix('api')->group(function () {
     Route::post('/profile', [ProfileController::class, 'update']);
     Route::get('/users/{user}/avatar', [ProfileController::class, 'avatar']);
     Route::get('/users/{user}/profile', [ProfileController::class, 'show']);
+
+    // Stories (visible to accepted friends for 24 hours)
+    Route::get('/stories', [StoryController::class, 'index']);
+    Route::post('/stories', [StoryController::class, 'store'])->middleware('throttle:20,1');
+    Route::get('/stories/{story}/media', [StoryController::class, 'media']);
+    Route::post('/stories/{story}/view', [StoryController::class, 'view']);
+    Route::get('/stories/{story}/viewers', [StoryController::class, 'viewers']);
+    Route::delete('/stories/{story}', [StoryController::class, 'destroy']);
 
     // Friends
     Route::get('/people', [FriendController::class, 'people']);
