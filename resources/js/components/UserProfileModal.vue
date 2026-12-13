@@ -20,34 +20,34 @@
             <p v-if="user.about" class="pv-about">{{ user.about }}</p>
           </div>
 
-          <dl v-if="user.details_visible" class="pv-list">
+          <div v-if="user.details_visible" class="pv-list">
             <div>
-              <dt>Phone</dt>
-              <dd>
+              <div>Phone</div>
+              <div>
                 <a v-if="user.phone" :href="'tel:' + phoneDigits">{{ user.phone }}</a>
                 <span v-else class="pv-empty">Not added</span>
-              </dd>
+              </div>
             </div>
             <div>
-              <dt>Email</dt>
-              <dd>
+              <div>Email</div>
+              <div>
                 <a v-if="user.email" :href="'mailto:' + user.email">{{ user.email }}</a>
                 <span v-else class="pv-empty">Not added</span>
-              </dd>
+              </div>
             </div>
             <div>
-              <dt>Country</dt>
-              <dd>{{ user.country || '' }}<span v-if="!user.country" class="pv-empty">Not added</span></dd>
+              <div>Country</div>
+              <div>{{ user.country || '' }}<span v-if="!user.country" class="pv-empty">Not added</span></div>
             </div>
             <div>
-              <dt>City</dt>
-              <dd>{{ user.city || '' }}<span v-if="!user.city" class="pv-empty">Not added</span></dd>
+              <div>City</div>
+              <div>{{ user.city || '' }}<span v-if="!user.city" class="pv-empty">Not added</span></div>
             </div>
             <div>
-              <dt>Apartment</dt>
-              <dd>{{ user.apartment || '' }}<span v-if="!user.apartment" class="pv-empty">Not added</span></dd>
+              <div>Apartment</div>
+              <div>{{ user.apartment || '' }}<span v-if="!user.apartment" class="pv-empty">Not added</span></div>
             </div>
-          </dl>
+          </div>
           <p v-else class="pv-note">
             Phone, email and location are shared only with friends and members of the same group.
           </p>

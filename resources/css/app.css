@@ -273,7 +273,7 @@ button.link { background: none; border: 0; color: var(--accent); font-weight: 60
 .pv-head h2 { margin: 0.3rem 0 0; font-size: 1.3rem; }
 .pv-about { margin: 0; color: var(--muted); max-width: 32ch; overflow-wrap: anywhere; }
 .pv-list { margin: 0; display: grid; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
-.pv-list > div { display: grid; grid-template-columns: 96px 1fr; gap: 0.75rem; padding: 0.6rem 0.9rem; border-bottom: 1px solid var(--line); }
+.pv-list > div { padding: 0.6rem 0.9rem; border-bottom: 1px solid var(--line); }
 .pv-list > div:last-child { border-bottom: 0; }
 .pv-list dt { color: var(--muted); font-size: 0.85rem; }
 .pv-list dd { margin: 0; overflow-wrap: anywhere; }
