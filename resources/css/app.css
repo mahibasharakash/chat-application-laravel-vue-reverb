@@ -37,13 +37,13 @@ button.primary:disabled { opacity: 0.45; cursor: default; }
 button.link { background: none; border: 0; color: var(--accent); font-weight: 600; padding: 0; }
 
 /* Auth */
-.auth { min-height: 100%; display: grid; place-items: center; padding: 1.5rem; }
+/* .auth { min-height: 100%; display: grid; place-items: center; padding: 1.5rem; }
 .auth-card { width: min(380px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 2rem; display: grid; gap: 1rem; }
 .auth-card h1 { margin: 0 0 0.25rem; font-size: 1.5rem; }
 .auth-card label { display: grid; gap: 0.3rem; font-weight: 500; font-size: 0.9rem; }
 .auth-card input { padding: 0.6rem 0.7rem; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
 .auth-card small { color: var(--alert); }
-.auth-card .switch { margin: 0; font-size: 0.9rem; color: var(--muted); }
+.auth-card .switch { margin: 0; font-size: 0.9rem; color: var(--muted); } */
 
 /* Shell */
 .shell { height: 100%; max-width: 1100px; margin: 0 auto; display: grid; grid-template-columns: 330px 1fr; background: var(--panel); border-inline: 1px solid var(--line); }
@@ -281,3 +281,76 @@ button.link { background: none; border: 0; color: var(--accent); font-weight: 60
 .pv-empty { color: var(--muted); font-style: italic; }
 .pv-note { margin: 0; padding: 0.4rem 0; text-align: center; color: var(--muted); }
 .pv-error { margin: 0; color: var(--alert); text-align: center; }
+
+/* Login, register, forgot and reset password */
+.auth-page { min-height: 100%; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); background: var(--panel); }
+
+/* Left: brand panel with the background artwork */
+.auth-hero {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 2rem;
+  padding: clamp(1.75rem, 4vw, 3.5rem); color: #fff;
+
+  @media screen and (max-width: 769px) {
+    display: none;
+  }
+
+}
+.auth-brand { display: flex; align-items: center; gap: 0.7rem; font-size: 1.2rem; font-weight: 700; letter-spacing: 0.01em; }
+.auth-brand svg { flex: none; }
+.auth-copy h2 { margin: 0 0 1rem; max-width: 15ch; font-size: clamp(2rem, 3.6vw, 3rem); line-height: 1.1; letter-spacing: -0.01em; }
+.auth-copy > p { margin: 0 0 1.5rem; max-width: 46ch; font-size: 1.05rem; line-height: 1.6; color: rgba(255, 255, 255, 0.86); }
+.auth-points { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.85rem; }
+.auth-points li { display: flex; align-items: center; gap: 0.7rem; font-weight: 500; }
+.auth-points li::before { content: ''; flex: none; width: 22px; height: 22px; border-radius: 50%; background: rgba(255, 255, 255, 0.18) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E") center / 14px no-repeat; }
+.auth-foot { color: rgba(255, 255, 255, 0.6); }
+
+/* Right: the form */
+.auth-panel { display: grid; place-items: center; padding: 2rem 1.5rem; background: linear-gradient(180deg, #f8fafb 0%, #edf2f4 100%); }
+.auth-box { width: min(400px, 100%); display: grid; gap: 1rem; }
+.auth-box .brand-mini { display: none; align-items: center; gap: 0.6rem; font-weight: 700; color: var(--accent); }
+.auth-box h1 { margin: 0; font-size: 1.75rem; letter-spacing: -0.01em; }
+.auth-sub { margin: -0.5rem 0 0; color: var(--muted); line-height: 1.5; }
+.auth-box form { display: grid; gap: 1rem; }
+
+.auth-box .field { display: grid; gap: 0.35rem; font-weight: 500; font-size: 0.9rem; }
+.auth-box .field input { width: 100%; padding: 0.72rem 0.85rem; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-size: 1rem; }
+.auth-box .field input:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+.auth-box .field small { color: var(--alert); font-weight: 400; }
+
+.auth-box .pw { position: relative; }
+.auth-box .pw input { padding-right: 4.2rem; }
+.auth-box .pw button { position: absolute; top: 50%; right: 0.5rem; transform: translateY(-50%); background: none; border: 0; padding: 0.3rem 0.5rem; color: var(--accent); font-size: 0.85rem; font-weight: 600; }
+
+.auth-box .row { display: flex; justify-content: flex-end; margin-top: -0.4rem; }
+.auth-box .row .link { font-size: 0.88rem; }
+.auth-box .primary { width: 100%; padding: 0.8rem 1rem; font-size: 1rem; }
+.auth-box .switch { margin: 0; text-align: center; font-size: 0.92rem; color: var(--muted); }
+
+.notice { margin: 0; padding: 0.7rem 0.9rem; border-radius: 10px; font-size: 0.9rem; line-height: 1.45; }
+.notice.ok { background: #e4f5ec; color: #17653f; border: 1px solid #bfe5cf; }
+.notice.err { background: #fbeae6; color: #9c2f18; border: 1px solid #f1c6bb; }
+
+/* Phones and small tablets: the artwork becomes the page background behind a white card */
+@media (max-width: 860px) {
+  .auth-page { grid-template-columns: 1fr; }
+  .auth-hero { display: none; }
+  .auth-panel { background: linear-gradient(rgba(5, 28, 34, 0.35), rgba(5, 28, 34, 0.35)), url('/images/auth-bg.svg') center / cover no-repeat, #0b3b44; padding: 1.25rem; }
+  .auth-box { padding: 1.75rem 1.5rem; background: var(--panel); border-radius: 18px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.3); }
+  .auth-box .brand-mini { display: flex; }
+}
+
+/* Chat look: soft linear-gradient backgrounds */
+
+/* Page behind the app (visible on wide screens) */
+body { background: linear-gradient(135deg, #d9e8ec 0%, #e3e8f3 50%, #ece4f1 100%); background-attachment: fixed; }
+
+/* The conversation area */
+.shell .pane { background: linear-gradient(165deg, #dcf0ee 0%, #e4ebf7 48%, #eee5f4 100%); }
+.shell .pane .thread { background: transparent; }
+.shell .pane > header { background: var(--panel); }
+
+/* Your own messages get a gentle gradient too */
+.bubble.mine { background: linear-gradient(135deg, #0b5e66 0%, #148792 100%); border-color: transparent; }
+
+/* Incoming messages stay clean white so they read clearly on the gradient */
+.bubble.theirs { background: rgba(255, 255, 255, 0.94); border-color: rgba(20, 34, 43, 0.08); }

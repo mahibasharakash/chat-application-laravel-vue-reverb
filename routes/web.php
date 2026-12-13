@@ -11,6 +11,17 @@ Route::post('/auth/register', [AuthController::class, 'register'])->middleware('
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('guest');
 Route::post('/auth/logout', [AuthController::class, 'logout'])->middleware('auth');
 
+// Forgot / reset password (limited to 6 attempts per minute per visitor)
+Route::middleware(['guest', 'throttle:6,1'])->group(function () {
+    Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword']);
+    Route::post('/auth/reset-password/check', [AuthController::class, 'checkResetToken']);
+    Route::post('/auth/reset-password', [AuthController::class, 'resetPassword']);
+});
+
+// The link in the reset email opens the Vue app, which shows the "choose a new password" form.
+// Laravel's built-in reset email looks this route up by its name.
+Route::view('/reset-password/{token}', 'app')->name('password.reset');
+
 Route::middleware('auth')->prefix('api')->group(function () {
     // Profile
     Route::post('/profile', [ProfileController::class, 'update']);

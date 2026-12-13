@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Abstract chat background">
+  <defs>
+    <linearGradient id="base" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#082a33"/>
+      <stop offset="0.55" stop-color="#0e5c66"/>
+      <stop offset="1" stop-color="#173f6d"/>
+    </linearGradient>
+    <radialGradient id="glowA" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#45d6c8" stop-opacity="0.42"/>
+      <stop offset="1" stop-color="#45d6c8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowB" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#5f8cff" stop-opacity="0.38"/>
+      <stop offset="1" stop-color="#5f8cff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowC" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="vignette" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0.55" stop-color="#000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0.35"/>
+    </linearGradient>
+    <linearGradient id="bubble" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0.04"/>
+    </linearGradient>
+    <pattern id="dots" width="32" height="32" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.3" fill="#fff" fill-opacity="0.10"/>
+    </pattern>
+  </defs>
+
+  <rect width="1600" height="1000" fill="url(#base)"/>
+  <circle cx="1280" cy="170" r="620" fill="url(#glowA)"/>
+  <circle cx="190" cy="880" r="680" fill="url(#glowB)"/>
+  <circle cx="820" cy="520" r="460" fill="url(#glowC)"/>
+  <rect width="1600" height="1000" fill="url(#dots)"/>
+
+  <!-- chat bubbles -->
+  <g fill="url(#bubble)" stroke="#fff" stroke-opacity="0.22" stroke-width="2">
+    <path d="M980 640h330a46 46 0 0 1 46 46v96a46 46 0 0 1-46 46h-250l-62 54v-54h-18a46 46 0 0 1-46-46v-96a46 46 0 0 1 46-46z"/>
+    <path d="M1130 360h290a42 42 0 0 1 42 42v70a42 42 0 0 1-42 42h-10v48l-58-48h-222a42 42 0 0 1-42-42v-70a42 42 0 0 1 42-42z"/>
+    <path d="M1240 800h210a38 38 0 0 1 38 38v52a38 38 0 0 1-38 38h-8v40l-50-40h-152a38 38 0 0 1-38-38v-52a38 38 0 0 1 38-38z" transform="translate(-1020 -100)"/>
+    <path d="M140 140h300a46 46 0 0 1 46 46v90a46 46 0 0 1-46 46h-210l-60 52v-52h-30a46 46 0 0 1-46-46v-90a46 46 0 0 1 46-46z" transform="translate(300 40)"/>
+  </g>
+
+  <!-- text lines inside the bubbles -->
+  <g stroke="#fff" stroke-opacity="0.28" stroke-width="10" stroke-linecap="round">
+    <path d="M1030 700h250M1030 744h170"/>
+    <path d="M1190 412h200M1190 456h120"/>
+    <path d="M232 750h150M232 788h92"/>
+    <path d="M510 190h220M510 232h140"/>
+  </g>
+
+  <!-- avatars -->
+  <g fill="#fff" fill-opacity="0.16">
+    <circle cx="930" cy="728" r="26"/>
+    <circle cx="1088" cy="432" r="22"/>
+    <circle cx="470" cy="210" r="22"/>
+  </g>
+
+  <!-- faint rings -->
+  <g fill="none" stroke="#fff" stroke-opacity="0.08" stroke-width="2">
+    <circle cx="260" cy="260" r="180"/>
+    <circle cx="260" cy="260" r="260"/>
+    <circle cx="1400" cy="620" r="150"/>
+  </g>
+
+  <rect width="1600" height="1000" fill="url(#vignette)"/>
+</svg>
