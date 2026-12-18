@@ -66,11 +66,14 @@
       @view-profile="profileUserId = $event"
       @start-call="startCall"
       @leave-group="confirmLeaveGroup"
+      @add-members="showAddMembers = true"
     />
 
     <NewGroupModal v-if="showNew" :contacts="contacts" @create="createGroup" @close="showNew = false" />
 
     <ProfileModal v-if="showProfile" :me="me" @saved="onProfileSaved" @close="showProfile = false" />
+
+    <AddMembersModal v-if="showAddMembers && activeGroup" :group="activeGroup" :friends="contacts" :adder="addMembers" @close="showAddMembers = false" />
 
     <IncomingCall v-if="incomingCall" :call="incomingCall" @accept="acceptCall" @decline="declineCall" @missed="incomingCall = null" />
 
@@ -123,6 +126,7 @@ import StoriesBar from './StoriesBar.vue';
 import StoryComposer from './StoryComposer.vue';
 import StoryViewer from './StoryViewer.vue';
 import CallScreen from './CallScreen.vue';
+import AddMembersModal from './AddMembersModal.vue';
 import IncomingCall from './IncomingCall.vue';
 import '../../css/stories.css';
 
@@ -159,6 +163,7 @@ export default {
       storyGroups: [], // active stories of me and my friends, one entry per person
       showComposer: false,
       viewerUserId: null, // whose story the viewer is showing
+      showAddMembers: false,
       activeCall: null, // the call I am in
       incomingCall: null, // someone is calling me
       groupCalls: {}, // group id -> id of the call running in that group
@@ -306,28 +311,54 @@ export default {
       this.loadActiveCalls().catch(() => {});
     },
 
+    /* ---------- Adding people to a group ---------- */
+    // Throws on failure so the popup can show the reason and stay open.
+    async addMembers(ids) {
+      const group = this.activeGroup;
+      await window.axios.post(`/api/groups/${group.id}/members`, { members: ids });
+      await this.loadGroups();
+      this.showToast(ids.length === 1 ? '1 person added to the group.' : `${ids.length} people added to the group.`);
+    },
+
     /* ---------- Leaving a group ---------- */
     confirmLeaveGroup() {
       const group = this.activeGroup;
       if (!group) return;
 
-      const alone = group.members.length <= 1;
-      const owner = group.created_by === this.me.id;
+      const leaveCall = async () => {
+        // Leaving a group while in its video call also hangs up.
+        if (this.activeCall?.type === 'group' && this.activeCall.contextId === group.id) {
+          await this.$refs.call?.hangup();
+        }
+      };
+
+      // The creator leaving ends the group for everyone.
+      if (group.created_by === this.me.id) {
+        this.askConfirm({
+          title: 'Leave and delete this group?',
+          message:
+            'You created this group, so if you leave it is permanently deleted for everyone. All messages and every shared photo, video and file will be removed from the server. This can’t be undone.',
+          detail: group.name,
+          requireText: group.name,
+          confirmText: 'Delete group and leave',
+          busyText: 'Deleting…',
+          run: async () => {
+            await leaveCall();
+            await window.axios.post(`/api/groups/${group.id}/leave`);
+            this.removeGroupLocally(group.id);
+          },
+        });
+        return;
+      }
 
       this.askConfirm({
         title: `Leave “${group.name}”?`,
-        message: alone
-          ? 'You are the only member, so leaving will delete the group and every file shared in it.'
-          : owner
-            ? 'You created this group. If you leave, it passes to the member who joined first. Your earlier messages stay in the chat.'
-            : 'You will stop receiving messages from this group. Your earlier messages stay in the chat for the others.',
+        message:
+          'You will stop receiving messages from this group. Your earlier messages stay in the chat for the others. The person who created the group can add you again.',
         confirmText: 'Leave group',
         busyText: 'Leaving…',
         run: async () => {
-          // Leaving a group while in its video call also hangs up.
-          if (this.activeCall?.type === 'group' && this.activeCall.contextId === group.id) {
-            await this.$refs.call?.hangup();
-          }
+          await leaveCall();
           await window.axios.post(`/api/groups/${group.id}/leave`);
           this.removeGroupLocally(group.id);
         },
@@ -727,7 +758,7 @@ export default {
     },
   },
 
-  components: { Avatar, ProfileModal, UserProfileModal, StoriesBar, StoryComposer, StoryViewer, CallScreen, IncomingCall, ContactList, GroupList, PeopleList, MessagePane, NewGroupModal, ConfirmModal },
+  components: { Avatar, ProfileModal, UserProfileModal, StoriesBar, StoryComposer, StoryViewer, CallScreen, IncomingCall, AddMembersModal, ContactList, GroupList, PeopleList, MessagePane, NewGroupModal, ConfirmModal },
 
   computed: {
     // A call is running in the group that is open now.
@@ -761,6 +792,7 @@ export default {
           isGroup: false,
           canDelete: false,
           canCall: true,
+          canAddMembers: false,
         };
       }
       if (this.activeGroup) {
@@ -774,6 +806,7 @@ export default {
           isGroup: true,
           canDelete: g.created_by === this.me.id, // only the creator sees "Delete group"
           canCall: true,
+          canAddMembers: g.created_by === this.me.id, // only the creator adds people
         };
       }
       return null;

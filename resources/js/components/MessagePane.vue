@@ -45,6 +45,9 @@
               @click="menuOpen = !menuOpen"
             >⋮</button>
             <ul v-if="menuOpen" class="menu" role="menu">
+              <li v-if="chat.canAddMembers" role="none">
+                <button type="button" role="menuitem" @click="menuAction('add-members')">Add members</button>
+              </li>
               <li role="none"><button type="button" role="menuitem" @click="menuAction('leave-group')">Leave group</button></li>
               <li v-if="chat.canDelete" role="none">
                 <button type="button" role="menuitem" class="menu-danger" @click="menuAction('delete-chat')">Delete group</button>
@@ -204,7 +207,7 @@ export default {
     callActive: Boolean, // a call is running in this conversation (group): show "Join call"
     callBusy: Boolean, // I am already in a call
   },
-  emits: ['back', 'delete-message', 'delete-chat', 'view-profile', 'start-call', 'leave-group'],
+  emits: ['back', 'delete-message', 'delete-chat', 'view-profile', 'start-call', 'leave-group', 'add-members'],
 
   data() {
     return {

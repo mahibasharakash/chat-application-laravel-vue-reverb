@@ -70,6 +70,7 @@ Route::middleware('auth')->prefix('api')->group(function () {
     Route::get('/group-messages/{groupMessage}/file', [GroupController::class, 'file']);
     Route::patch('/group-messages/{groupMessage}', [GroupController::class, 'updateMessage']);
     Route::delete('/group-messages/{groupMessage}', [GroupController::class, 'destroyMessage']);
+    Route::post('/groups/{group}/members', [GroupController::class, 'addMembers']);
     Route::post('/groups/{group}/leave', [GroupController::class, 'leave']);
     Route::delete('/groups/{group}', [GroupController::class, 'destroy']);
 });

@@ -1,0 +1,6 @@
+/* Adding people to an existing group */
+.modal.add-members { width: min(440px, 100%); }
+.add-members h2 { margin: 0; font-size: 1.25rem; overflow-wrap: anywhere; }
+.am-hint { margin: 0; color: var(--muted); font-size: 0.9rem; line-height: 1.45; }
+.am-empty { margin: 0; padding: 0.8rem; border-radius: var(--radius); background: #eef2f4; color: var(--muted); }
+.add-members .select-all { padding-bottom: 0.4rem; border-bottom: 1px solid var(--line); }

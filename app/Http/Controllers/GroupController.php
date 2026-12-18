@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Events\CallEvent;
 use App\Events\GroupCreated;
 use App\Events\GroupDeleted;
 use App\Events\GroupMembersChanged;
@@ -14,6 +15,7 @@ use App\Models\GroupMessage;
 use App\Support\Attachments;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class GroupController extends Controller
@@ -21,14 +23,15 @@ class GroupController extends Controller
     /** Groups the current user belongs to, newest activity first. */
     public function index(Request $request)
     {
-        $me = $request->user()->id;
+        $me = (int) $request->user()->id;
 
-        $reads = DB::table('group_user')->where('user_id', $me)->pluck('last_read_id', 'group_id');
+        $memberships = DB::table('group_user')->where('user_id', $me)
+            ->get(['group_id', 'last_read_id', 'created_at'])->keyBy('group_id');
 
-        $groups = Group::whereIn('id', $reads->keys()->all())
+        $groups = Group::whereIn('id', $memberships->keys()->all())
             ->with('members:id,name,avatar_path')
             ->get()
-            ->map(fn ($g) => $this->present($g, $me, (int) $reads[$g->id]))
+            ->map(fn ($g) => $this->present($g, $me, (int) $memberships[$g->id]->last_read_id, (string) $memberships[$g->id]->created_at))
             ->sortByDesc('last_at')
             ->values();
 
@@ -61,7 +64,7 @@ class GroupController extends Controller
         // Let the other members know so the group appears in their list right away.
         broadcast(new GroupCreated($group->id, $ids->reject(fn ($id) => $id === $me)->values()->all()));
 
-        return response()->json($this->present($group->load('members:id,name,avatar_path'), $me, 0), 201);
+        return response()->json($this->present($group->load('members:id,name,avatar_path'), (int) $me, 0, (string) $group->created_at), 201);
     }
 
     public function messages(Request $request, Group $group)
@@ -70,6 +73,7 @@ class GroupController extends Controller
         $this->ensureMember($group, $me);
 
         $messages = GroupMessage::where('group_id', $group->id)
+            ->where('created_at', '>=', $this->joinedAt($group, (int) $me))
             ->with('sender:id,name')
             ->latest('id')->limit(100)->get()
             ->reverse()->values();
@@ -115,12 +119,83 @@ class GroupController extends Controller
         $me = (int) $request->user()->id;
         abort_unless((int) $group->created_by === $me, 403, 'Only the creator can delete this group.');
 
-        $otherMembers = DB::table('group_user')->where('group_id', $group->id)->pluck('user_id')
+        return $this->deleteForEveryone($group, $me);
+    }
+
+    /**
+     * A member leaves; their earlier messages stay for the others.
+     * When the CREATOR leaves, the group ends: it is permanently deleted for everyone
+     * together with all its messages and every file that was shared in it.
+     */
+    public function leave(Request $request, Group $group)
+    {
+        $me = (int) $request->user()->id;
+        $this->ensureMember($group, $me);
+
+        if ((int) $group->created_by === $me) {
+            return $this->deleteForEveryone($group, $me);
+        }
+
+        DB::table('group_user')->where('group_id', $group->id)->where('user_id', $me)->delete();
+
+        $remaining = DB::table('group_user')->where('group_id', $group->id)->pluck('user_id')
+            ->map(fn ($id) => (int) $id)->all();
+
+        if ($remaining) {
+            broadcast(new GroupMembersChanged((int) $group->id, $remaining));
+        }
+
+        return response()->noContent();
+    }
+
+    /** The creator adds more of their own accepted friends to the group. */
+    public function addMembers(Request $request, Group $group)
+    {
+        $me = (int) $request->user()->id;
+        abort_unless((int) $group->created_by === $me, 403, 'Only the creator can add people to this group.');
+
+        $data = $request->validate([
+            'members' => ['required', 'array', 'min:1', 'max:50'],
+            'members.*' => ['integer', 'exists:users,id'],
+        ]);
+
+        $friendIds = Friendship::friendIds($me);
+        $wanted = collect($data['members'])->map(fn ($id) => (int) $id)->unique()->values();
+
+        abort_unless(
+            $wanted->every(fn ($id) => $friendIds->contains($id)),
+            422,
+            'You can only add people who are your friends.'
+        );
+
+        $already = DB::table('group_user')->where('group_id', $group->id)->pluck('user_id')
+            ->map(fn ($id) => (int) $id);
+
+        $newIds = $wanted->reject(fn ($id) => $already->contains($id))->values();
+
+        if ($newIds->isEmpty()) {
+            return response()->json(['added' => 0]);
+        }
+
+        // Older messages are not unread for someone who has just arrived.
+        $latest = (int) GroupMessage::where('group_id', $group->id)->max('id');
+        $group->members()->attach($newIds->all(), ['last_read_id' => $latest]);
+
+        broadcast(new GroupCreated((int) $group->id, $newIds->all())); // the group appears in their list
+        broadcast(new GroupMembersChanged((int) $group->id, $already->all())); // others see the new member list
+
+        return response()->json(['added' => $newIds->count()]);
+    }
+
+    private function deleteForEveryone(Group $group, int $me)
+    {
+        $groupId = (int) $group->id;
+
+        $otherMembers = DB::table('group_user')->where('group_id', $groupId)->pluck('user_id')
             ->map(fn ($id) => (int) $id)
             ->reject(fn ($id) => $id === $me)
             ->values()->all();
 
-        $groupId = (int) $group->id;
         $this->purgeGroup($group);
 
         if ($otherMembers) {
@@ -130,42 +205,13 @@ class GroupController extends Controller
         return response()->noContent();
     }
 
-    /**
-     * Any member can leave. Their earlier messages stay in the chat.
-     * The creator leaving hands the group to the member who joined first;
-     * the last member leaving deletes the group and its files.
-     */
-    public function leave(Request $request, Group $group)
-    {
-        $me = (int) $request->user()->id;
-        $this->ensureMember($group, $me);
-
-        $others = DB::table('group_user')->where('group_id', $group->id)->where('user_id', '!=', $me)
-            ->orderBy('id')->pluck('user_id')->map(fn ($id) => (int) $id);
-
-        if ($others->isEmpty()) {
-            $this->purgeGroup($group);
-
-            return response()->noContent();
-        }
-
-        DB::transaction(function () use ($group, $me, $others) {
-            DB::table('group_user')->where('group_id', $group->id)->where('user_id', $me)->delete();
-
-            if ((int) $group->created_by === $me) {
-                $group->update(['created_by' => $others->first()]);
-            }
-        });
-
-        broadcast(new GroupMembersChanged((int) $group->id, $others->all()));
-
-        return response()->noContent();
-    }
-
     /** Deletes a group with all its messages and every file that was shared in it. */
     private function purgeGroup(Group $group): void
     {
         $groupId = (int) $group->id;
+
+        $memberIds = DB::table('group_user')->where('group_id', $groupId)->pluck('user_id')
+            ->map(fn ($id) => (int) $id)->all();
 
         $paths = GroupMessage::where('group_id', $groupId)->whereNotNull('attachment_path')->pluck('attachment_path');
 
@@ -177,7 +223,23 @@ class GroupController extends Controller
 
         $paths->each(fn ($path) => Attachments::delete($path));
         Attachments::deleteDirectory("chat/groups/{$groupId}");
-        Cache::forget("group-call:{$groupId}");
+
+        // A video call running in the group ends with it.
+        $callId = Cache::pull("group-call:{$groupId}");
+        if ($callId) {
+            Cache::forget("call:{$callId}");
+            foreach ($memberIds as $id) {
+                broadcast(new CallEvent($id, 'ended', ['call_id' => $callId, 'group_id' => $groupId]));
+            }
+        }
+    }
+
+    /** When this person became a member. Messages from before that moment stay hidden from them. */
+    private function joinedAt(Group $group, int $userId): string
+    {
+        $joined = DB::table('group_user')->where('group_id', $group->id)->where('user_id', $userId)->value('created_at');
+
+        return (string) ($joined ?? '1970-01-01 00:00:00');
     }
 
     /** A member can edit only their own group messages. Attachments are untouched; only the text changes. */
@@ -220,7 +282,11 @@ class GroupController extends Controller
     /** Serves a group message's attachment, only to members of that group. */
     public function file(Request $request, GroupMessage $groupMessage)
     {
-        $this->ensureMember(Group::findOrFail($groupMessage->group_id), (int) $request->user()->id);
+        $group = Group::findOrFail($groupMessage->group_id);
+        $me = (int) $request->user()->id;
+
+        $this->ensureMember($group, $me);
+        abort_if($groupMessage->created_at->lt(Carbon::parse($this->joinedAt($group, $me))), 403, 'This was sent before you joined.');
         abort_unless($groupMessage->attachment_path, 404);
 
         return Attachments::respond($groupMessage->attachment_path, $groupMessage->attachment_name, $groupMessage->attachment_mime);
@@ -244,11 +310,13 @@ class GroupController extends Controller
             ->update(['last_read_id' => $latest]);
     }
 
-    private function present(Group $group, int $me, int $lastReadId): array
+    private function present(Group $group, int $me, int $lastReadId, string $joinedAt): array
     {
-        $last = GroupMessage::where('group_id', $group->id)->with('sender:id,name')->latest('id')->first();
+        $last = GroupMessage::where('group_id', $group->id)->where('created_at', '>=', $joinedAt)
+            ->with('sender:id,name')->latest('id')->first();
 
         $unread = GroupMessage::where('group_id', $group->id)
+            ->where('created_at', '>=', $joinedAt)
             ->where('sender_id', '!=', $me)
             ->where('id', '>', $lastReadId)
             ->count();
