@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CallController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\FriendController;
 use App\Http\Controllers\GroupController;
@@ -28,6 +29,14 @@ Route::middleware('auth')->prefix('api')->group(function () {
     Route::post('/profile', [ProfileController::class, 'update']);
     Route::get('/users/{user}/avatar', [ProfileController::class, 'avatar']);
     Route::get('/users/{user}/profile', [ProfileController::class, 'show']);
+
+    // Video calls (the video itself goes browser-to-browser; these routes only do the signalling)
+    Route::get('/calls/active', [CallController::class, 'active']);
+    Route::post('/calls', [CallController::class, 'start'])->middleware('throttle:30,1');
+    Route::post('/calls/{callId}/join', [CallController::class, 'join']);
+    Route::post('/calls/{callId}/decline', [CallController::class, 'decline']);
+    Route::post('/calls/{callId}/leave', [CallController::class, 'leave']);
+    Route::post('/calls/{callId}/signal', [CallController::class, 'signal'])->middleware('throttle:900,1');
 
     // Stories (visible to accepted friends for 24 hours)
     Route::get('/stories', [StoryController::class, 'index']);
@@ -61,6 +70,7 @@ Route::middleware('auth')->prefix('api')->group(function () {
     Route::get('/group-messages/{groupMessage}/file', [GroupController::class, 'file']);
     Route::patch('/group-messages/{groupMessage}', [GroupController::class, 'updateMessage']);
     Route::delete('/group-messages/{groupMessage}', [GroupController::class, 'destroyMessage']);
+    Route::post('/groups/{group}/leave', [GroupController::class, 'leave']);
     Route::delete('/groups/{group}', [GroupController::class, 'destroy']);
 });
 

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Events\GroupCreated;
 use App\Events\GroupDeleted;
+use App\Events\GroupMembersChanged;
 use App\Events\GroupMessageDeleted;
 use App\Events\GroupMessageUpdated;
 use App\Events\GroupMessageSent;
@@ -12,6 +13,7 @@ use App\Models\Group;
 use App\Models\GroupMessage;
 use App\Support\Attachments;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class GroupController extends Controller
@@ -113,12 +115,57 @@ class GroupController extends Controller
         $me = (int) $request->user()->id;
         abort_unless((int) $group->created_by === $me, 403, 'Only the creator can delete this group.');
 
-        $groupId = (int) $group->id;
-
-        $otherMembers = DB::table('group_user')->where('group_id', $groupId)->pluck('user_id')
+        $otherMembers = DB::table('group_user')->where('group_id', $group->id)->pluck('user_id')
             ->map(fn ($id) => (int) $id)
             ->reject(fn ($id) => $id === $me)
             ->values()->all();
+
+        $groupId = (int) $group->id;
+        $this->purgeGroup($group);
+
+        if ($otherMembers) {
+            broadcast(new GroupDeleted($groupId, $otherMembers));
+        }
+
+        return response()->noContent();
+    }
+
+    /**
+     * Any member can leave. Their earlier messages stay in the chat.
+     * The creator leaving hands the group to the member who joined first;
+     * the last member leaving deletes the group and its files.
+     */
+    public function leave(Request $request, Group $group)
+    {
+        $me = (int) $request->user()->id;
+        $this->ensureMember($group, $me);
+
+        $others = DB::table('group_user')->where('group_id', $group->id)->where('user_id', '!=', $me)
+            ->orderBy('id')->pluck('user_id')->map(fn ($id) => (int) $id);
+
+        if ($others->isEmpty()) {
+            $this->purgeGroup($group);
+
+            return response()->noContent();
+        }
+
+        DB::transaction(function () use ($group, $me, $others) {
+            DB::table('group_user')->where('group_id', $group->id)->where('user_id', $me)->delete();
+
+            if ((int) $group->created_by === $me) {
+                $group->update(['created_by' => $others->first()]);
+            }
+        });
+
+        broadcast(new GroupMembersChanged((int) $group->id, $others->all()));
+
+        return response()->noContent();
+    }
+
+    /** Deletes a group with all its messages and every file that was shared in it. */
+    private function purgeGroup(Group $group): void
+    {
+        $groupId = (int) $group->id;
 
         $paths = GroupMessage::where('group_id', $groupId)->whereNotNull('attachment_path')->pluck('attachment_path');
 
@@ -128,15 +175,9 @@ class GroupController extends Controller
             $group->delete();
         });
 
-        // The records are gone; now remove every file that was shared in the group.
         $paths->each(fn ($path) => Attachments::delete($path));
         Attachments::deleteDirectory("chat/groups/{$groupId}");
-
-        if ($otherMembers) {
-            broadcast(new GroupDeleted($groupId, $otherMembers));
-        }
-
-        return response()->noContent();
+        Cache::forget("group-call:{$groupId}");
     }
 
     /** A member can edit only their own group messages. Attachments are untouched; only the text changes. */

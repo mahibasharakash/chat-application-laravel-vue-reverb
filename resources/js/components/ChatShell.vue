@@ -58,15 +58,25 @@
       :messages="messages"
       :sender="send"
       :editor="editMessage"
+      :call-active="callActive"
+      :call-busy="!!activeCall"
       @back="back"
       @delete-message="deleteMessage"
       @delete-chat="deleteGroup"
       @view-profile="profileUserId = $event"
+      @start-call="startCall"
+      @leave-group="confirmLeaveGroup"
     />
 
     <NewGroupModal v-if="showNew" :contacts="contacts" @create="createGroup" @close="showNew = false" />
 
     <ProfileModal v-if="showProfile" :me="me" @saved="onProfileSaved" @close="showProfile = false" />
+
+    <IncomingCall v-if="incomingCall" :call="incomingCall" @accept="acceptCall" @decline="declineCall" @missed="incomingCall = null" />
+
+    <CallScreen v-if="activeCall" ref="call" :me="me" :call="activeCall" @ended="onCallEnded" />
+
+    <div v-if="toast" class="toast" role="status">{{ toast }}</div>
 
     <StoryComposer v-if="showComposer" @close="showComposer = false" @posted="onStoryPosted" />
 
@@ -112,6 +122,8 @@ import UserProfileModal from './UserProfileModal.vue';
 import StoriesBar from './StoriesBar.vue';
 import StoryComposer from './StoryComposer.vue';
 import StoryViewer from './StoryViewer.vue';
+import CallScreen from './CallScreen.vue';
+import IncomingCall from './IncomingCall.vue';
 import '../../css/stories.css';
 
 const byRecent = (a, b) => (b.last_at ?? '').localeCompare(a.last_at ?? '');
@@ -147,6 +159,10 @@ export default {
       storyGroups: [], // active stories of me and my friends, one entry per person
       showComposer: false,
       viewerUserId: null, // whose story the viewer is showing
+      activeCall: null, // the call I am in
+      incomingCall: null, // someone is calling me
+      groupCalls: {}, // group id -> id of the call running in that group
+      toast: '',
       confirm: null, // the open confirmation popup, or null
     };
   },
@@ -166,7 +182,9 @@ export default {
       .listen('.friend.updated', this.refreshFriends)
       .listen('.profile.updated', this.onProfileUpdated)
       .listen('.stories.updated', this.loadStories)
-      .listen('.story.viewed', this.onStoryViewed);
+      .listen('.story.viewed', this.onStoryViewed)
+      .listen('.call.event', this.onCallEvent)
+      .listen('.group.members.changed', this.loadGroups); // someone left a group
 
     window.Echo.join('online')
       .here((users) => (this.online = new Set(users.map((u) => u.id))))
@@ -180,19 +198,142 @@ export default {
         this.online = next;
       });
 
-    await Promise.allSettled([this.loadPeople(), this.loadContacts(), this.loadGroups(), this.loadStories()]);
+    await Promise.allSettled([this.loadPeople(), this.loadContacts(), this.loadGroups(), this.loadStories(), this.loadActiveCalls()]);
     this.storyTimer = setInterval(this.loadStories, 5 * 60 * 1000); // also drops stories that just expired
     if (!this.contacts.length) this.tab = 'people'; // new account: start where friends are found
   },
 
   beforeUnmount() {
     clearInterval(this.storyTimer);
+    clearTimeout(this.toastTimer);
     window.Echo.leave(`chat.${this.me.id}`);
     window.Echo.leave('online');
     this.subscribed.forEach((id) => window.Echo.leave(`group.${id}`));
   },
 
   methods: {
+    /* ---------- Video calls ---------- */
+    showToast(message) {
+      this.toast = message;
+      clearTimeout(this.toastTimer);
+      this.toastTimer = setTimeout(() => (this.toast = ''), 4500);
+    },
+
+    async loadActiveCalls() {
+      this.groupCalls = (await window.axios.get('/api/calls/active')).data;
+    },
+
+    // Start a call with the open chat. In a group that already has a call running, this joins it.
+    async startCall() {
+      if (this.activeCall) return;
+      const isGroup = !!this.activeGroup;
+      const target = isGroup ? this.activeGroup : this.activeUser;
+      if (!target) return;
+
+      try {
+        const { data } = await window.axios.post('/api/calls', { type: isGroup ? 'group' : 'user', id: target.id });
+        this.activeCall = {
+          id: data.call_id,
+          type: isGroup ? 'group' : 'user',
+          contextId: target.id,
+          title: target.name,
+          role: data.role,
+          participants: data.participants,
+          iceServers: data.ice_servers,
+        };
+        if (isGroup) this.groupCalls = { ...this.groupCalls, [target.id]: data.call_id };
+      } catch (e) {
+        this.showToast(e.response?.data?.message ?? 'Could not start the call.');
+      }
+    },
+
+    async acceptCall() {
+      const incoming = this.incomingCall;
+      this.incomingCall = null;
+
+      try {
+        const { data } = await window.axios.post(`/api/calls/${incoming.call_id}/join`);
+        this.activeCall = {
+          id: incoming.call_id,
+          type: incoming.context.type,
+          contextId: incoming.context.id,
+          title: incoming.context.name,
+          role: 'joiner',
+          participants: data.participants,
+          iceServers: data.ice_servers,
+        };
+      } catch (e) {
+        this.showToast(e.response?.data?.message ?? 'That call has already ended.');
+      }
+    },
+
+    declineCall() {
+      const incoming = this.incomingCall;
+      this.incomingCall = null;
+      window.axios.post(`/api/calls/${incoming.call_id}/decline`).catch(() => {});
+    },
+
+    // Everything about calls arrives here, on my own private channel.
+    onCallEvent(e) {
+      if (e.kind === 'incoming') {
+        if (e.context.type === 'group') this.groupCalls = { ...this.groupCalls, [e.context.id]: e.call_id };
+
+        if (this.activeCall || this.incomingCall) {
+          // Already busy: a one-to-one caller is told so right away.
+          if (e.context.type === 'user') {
+            window.axios.post(`/api/calls/${e.call_id}/decline`, { reason: 'busy' }).catch(() => {});
+          }
+          return;
+        }
+        this.incomingCall = e;
+        return;
+      }
+
+      if (e.kind === 'ended') {
+        if (this.incomingCall?.call_id === e.call_id) this.incomingCall = null; // caller hung up before I answered
+        if (e.group_id) {
+          const { [e.group_id]: ended, ...stillRunning } = this.groupCalls;
+          this.groupCalls = stillRunning;
+        }
+      }
+
+      if (this.activeCall) this.$refs.call?.handle(e);
+    },
+
+    onCallEnded(message) {
+      this.activeCall = null;
+      if (message) this.showToast(message);
+      this.loadActiveCalls().catch(() => {});
+    },
+
+    /* ---------- Leaving a group ---------- */
+    confirmLeaveGroup() {
+      const group = this.activeGroup;
+      if (!group) return;
+
+      const alone = group.members.length <= 1;
+      const owner = group.created_by === this.me.id;
+
+      this.askConfirm({
+        title: `Leave “${group.name}”?`,
+        message: alone
+          ? 'You are the only member, so leaving will delete the group and every file shared in it.'
+          : owner
+            ? 'You created this group. If you leave, it passes to the member who joined first. Your earlier messages stay in the chat.'
+            : 'You will stop receiving messages from this group. Your earlier messages stay in the chat for the others.',
+        confirmText: 'Leave group',
+        busyText: 'Leaving…',
+        run: async () => {
+          // Leaving a group while in its video call also hangs up.
+          if (this.activeCall?.type === 'group' && this.activeCall.contextId === group.id) {
+            await this.$refs.call?.hangup();
+          }
+          await window.axios.post(`/api/groups/${group.id}/leave`);
+          this.removeGroupLocally(group.id);
+        },
+      });
+    },
+
     /* ---------- Stories ---------- */
     async loadStories() {
       this.storyGroups = (await window.axios.get('/api/stories')).data;
@@ -428,6 +569,8 @@ export default {
       window.Echo.leave(`group.${id}`);
       this.subscribed.delete(id);
       this.groups = this.groups.filter((g) => g.id !== id);
+      const { [id]: ended, ...stillRunning } = this.groupCalls;
+      this.groupCalls = stillRunning;
       if (this.activeGroup?.id === id) {
         this.activeGroup = null;
         this.messages = [];
@@ -584,9 +727,13 @@ export default {
     },
   },
 
-  components: { Avatar, ProfileModal, UserProfileModal, StoriesBar, StoryComposer, StoryViewer, ContactList, GroupList, PeopleList, MessagePane, NewGroupModal, ConfirmModal },
+  components: { Avatar, ProfileModal, UserProfileModal, StoriesBar, StoryComposer, StoryViewer, CallScreen, IncomingCall, ContactList, GroupList, PeopleList, MessagePane, NewGroupModal, ConfirmModal },
 
   computed: {
+    // A call is running in the group that is open now.
+    callActive() {
+      return !!(this.activeGroup && this.groupCalls[this.activeGroup.id]);
+    },
     hasSelection() {
       return !!(this.activeUser || this.activeGroup);
     },
@@ -613,6 +760,7 @@ export default {
           userId: u.id, // lets the header open this person's profile
           isGroup: false,
           canDelete: false,
+          canCall: true,
         };
       }
       if (this.activeGroup) {
@@ -625,6 +773,7 @@ export default {
           avatar: null, // groups show their initial
           isGroup: true,
           canDelete: g.created_by === this.me.id, // only the creator sees "Delete group"
+          canCall: true,
         };
       }
       return null;

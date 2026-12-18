@@ -19,9 +19,39 @@
             <small>{{ chat.subtitle }}</small>
           </div>
         </template>
-        <button v-if="chat.canDelete" type="button" class="danger" @click="$emit('delete-chat')">
-          Delete group
-        </button>
+        <div class="head-actions">
+          <button
+            v-if="chat.canCall"
+            type="button"
+            class="call-btn"
+            :class="{ live: callActive }"
+            :disabled="callBusy"
+            :title="callActive ? 'A call is running. Join it' : 'Start a video call'"
+            @click="$emit('start-call')"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="23 7 16 12 23 17 23 7" /><rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
+            </svg>
+            <span class="call-text">{{ callActive ? 'Join call' : 'Video call' }}</span>
+          </button>
+
+          <div v-if="chat.isGroup" ref="menuWrap" class="head-menu">
+            <button
+              type="button"
+              class="icon-btn"
+              aria-haspopup="menu"
+              :aria-expanded="menuOpen"
+              aria-label="Group options"
+              @click="menuOpen = !menuOpen"
+            >⋮</button>
+            <ul v-if="menuOpen" class="menu" role="menu">
+              <li role="none"><button type="button" role="menuitem" @click="menuAction('leave-group')">Leave group</button></li>
+              <li v-if="chat.canDelete" role="none">
+                <button type="button" role="menuitem" class="menu-danger" @click="menuAction('delete-chat')">Delete group</button>
+              </li>
+            </ul>
+          </div>
+        </div>
       </header>
 
       <div ref="scroller" class="thread">
@@ -155,6 +185,7 @@
 <script>
 import Avatar from './Avatar.vue';
 import EmojiPicker from './EmojiPicker.vue';
+import '../../css/calls.css';
 
 const MAX_BYTES = 50 * 1024 * 1024;
 const ACCEPT = 'image/*,video/*,.mp4,.mov,.webm,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip';
@@ -164,8 +195,16 @@ export default {
   // chat: { key, title, subtitle, initial, isGroup, canDelete } or null when nothing is selected
   // sender: async ({ body, file, onProgress }) => void  (throws if the message could not be sent)
   // editor: async (message, newBody) => void  (throws if the change could not be saved)
-  props: { me: Object, chat: Object, messages: Array, sender: Function, editor: Function },
-  emits: ['back', 'delete-message', 'delete-chat', 'view-profile'],
+  props: {
+    me: Object,
+    chat: Object,
+    messages: Array,
+    sender: Function,
+    editor: Function,
+    callActive: Boolean, // a call is running in this conversation (group): show "Join call"
+    callBusy: Boolean, // I am already in a call
+  },
+  emits: ['back', 'delete-message', 'delete-chat', 'view-profile', 'start-call', 'leave-group'],
 
   data() {
     return {
@@ -177,6 +216,7 @@ export default {
       progress: null, // upload percentage while sending
       showEmoji: false,
       accept: ACCEPT,
+      menuOpen: false, // the group options menu
       editingId: null, // id of the message being edited
       editDraft: '',
       editBusy: false,
@@ -186,10 +226,12 @@ export default {
 
   mounted() {
     document.addEventListener('click', this.closeEmojiOnOutsideClick);
+    document.addEventListener('click', this.closeMenuOnOutsideClick);
   },
 
   beforeUnmount() {
     document.removeEventListener('click', this.closeEmojiOnOutsideClick);
+    document.removeEventListener('click', this.closeMenuOnOutsideClick);
     this.clearFile();
   },
 
@@ -275,6 +317,16 @@ export default {
       }
     },
 
+    /* ---------- Group options menu ---------- */
+    closeMenuOnOutsideClick(e) {
+      if (this.menuOpen && !this.$refs.menuWrap?.contains(e.target)) this.menuOpen = false;
+    },
+
+    menuAction(name) {
+      this.menuOpen = false;
+      this.$emit(name);
+    },
+
     /* ---------- Editing your own messages ---------- */
     startEdit(m) {
       this.editingId = m.id;
@@ -358,6 +410,7 @@ export default {
     },
 
     'chat.key'() {
+      this.menuOpen = false;
       this.cancelEdit();
       this.clearFile(); // never carry an attachment over into a different conversation
       this.error = '';
